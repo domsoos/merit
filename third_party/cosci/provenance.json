@@ -1,0 +1,13 @@
+{
+  "upstream_repository": "https://github.com/Kaimen-Inc/Co-Scientist.git",
+  "upstream_revision": "cef5bcfec8820865855593b437a941005a9f961a",
+  "license": "Apache-2.0",
+  "artifact": "patches/glimmer_backend_compatibility.patch",
+  "sha256": "a6f4763dc559cff7972f366ffddb4e346b43882fb06eac1abd4c63a8bc6a3252",
+  "original_source_mtime_utc": "2026-09-10T01:10:10Z",
+  "timestamp_evidence": "filesystem_mtime",
+  "recovered_date": "2026-12-06",
+  "forward_apply_check": true,
+  "reverse_apply_check": true,
+  "experiment_specific_overlays_included": false
+}
