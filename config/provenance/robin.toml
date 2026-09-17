@@ -1,0 +1,18 @@
+[upstream]
+name = "FutureHouse Robin"
+repository = "https://github.com/Future-House/robin.git"
+revision = "4a5cce310f3bc7663a67117db88af43b84733ffe"
+
+[merit]
+architecture = "merit-robin-v1"
+candidate_count = 5
+pairwise_comparisons = 10
+pair_seed = 621
+generation_seed = 677
+selection = "choix.ilsr_pairwise"
+choix_alpha = 0.1
+
+[policy]
+edison = false
+external_retrieval = false
+arbitrary_code_execution = false

@@ -1,0 +1,21 @@
+[upstream]
+name = "Sakana AI Scientist v2"
+repository = "https://github.com/SakanaAI/AI-Scientist-v2.git"
+revision = "96bd51617cfdbb494a9fc283af00fe090edfae48"
+
+[merit]
+architecture = "merit-sakana-hypothesis-bfts-v1"
+adaptation = "hypothesis_only_best_first_tree_search"
+root_drafts = 3
+expansions = 15
+nominal_llm_calls = 35
+generation_seed = 677
+
+[policy]
+upstream_runtime_import = false
+arbitrary_code_execution = false
+experiment_subprocess_execution = false
+autonomous_package_installation = false
+external_retrieval_baseline = false
+paper_writeup = false
+citation_gathering = false
