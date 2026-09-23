@@ -1,0 +1,16 @@
+.git
+.gitignore
+__pycache__
+*.pyc
+*.out
+*.err
+*.job
+*.log
+*.pre-*
+*.before-*
+*.backup-*
+runs
+results
+docs
+demo.txt
+experiments_retrieval_test.py
