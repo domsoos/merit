@@ -65,6 +65,12 @@ Explicitly identify:
 - adopted elements
 - rejected elements and why
 
+Be concise.
+Keep each main text field to at most two sentences.
+Use at most four agreements and four disagreements.
+Use at most four adopted elements and four rejected elements.
+Do not repeat proposal text verbatim.
+
 Return JSON only.
 Do not invent citations.
 Do not claim external literature search.
@@ -702,6 +708,30 @@ def run_community(
     telemetry = []
     reviews = []
 
+    grounding = str(
+        (
+            request.metadata
+            or {}
+        ).get(
+            "evidence_pack"
+        )
+        or ""
+    ).strip()
+
+    community_goal_context = (
+        request.goal
+    )
+
+    if grounding:
+        community_goal_context += (
+            "\n\n"
+            "SUPPLIED MESH GROUNDING CONTEXT\n"
+            + grounding
+            + "\n\n"
+            "Use this supplied context when evaluating claims. "
+            "Do not claim literature search beyond the supplied context."
+        )
+
     # --------------------------------------------------------
     # Four equal-weight anonymous reviews
     # --------------------------------------------------------
@@ -715,7 +745,7 @@ def run_community(
     ):
         user_prompt = f"""
 RESEARCH GOAL
-{request.goal}
+{community_goal_context}
 
 ANONYMOUS PROPOSALS
 
@@ -821,7 +851,7 @@ Return exactly one JSON object:
 
     synthesis_prompt = f"""
 RESEARCH GOAL
-{request.goal}
+{community_goal_context}
 
 ANONYMOUS PROPOSALS
 
@@ -869,8 +899,8 @@ Return exactly one JSON object:
             SYNTHESIS_SYSTEM_PROMPT
         ),
         user_prompt=synthesis_prompt,
-        temperature=0.3,
-        max_tokens=3500,
+        temperature=0.2,
+        max_tokens=6000,
         timeout=1800,
         seed=777,
     )
@@ -878,6 +908,14 @@ Return exactly one JSON object:
     synthesis_elapsed = (
         time.perf_counter()
         - call_started
+    )
+
+    (
+        output_dir
+        / "synthesis.raw.txt"
+    ).write_text(
+        text
+        + "\n"
     )
 
     synthesis = (
