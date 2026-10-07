@@ -61,6 +61,8 @@ def new_run_id() -> str:
     )
 
 
+from merit.tools.science_route_review import route_science_goal
+
 def build_request(
     goal: str,
     systems: str,
@@ -150,7 +152,7 @@ def execute(
         bridge = MeshBridge()
 
         mesh_result = (
-            bridge.route_goal(
+            route_science_goal(bridge, 
                 request.goal,
                 year=request.cutoff_year,
             )
@@ -162,6 +164,46 @@ def execute(
         ).write_text(
             json.dumps(
                 mesh_result,
+                indent=2,
+            )
+            + "\n"
+        )
+
+        evidence_pack = (
+            "MESH GROUNDING CONTEXT\n"
+            "Source: local MESH LiteratureService using "
+            "OpenAlex-derived topic/community routing.\n"
+            "Interpretation: supplied scientific routing context; "
+            "this is not a claim of exhaustive full-text literature search.\n\n"
+            + json.dumps(
+                mesh_result.get(
+                    "evidence_context",
+                    mesh_result,
+                ),
+                indent=2,
+            )
+        )
+
+        request.metadata[
+            "evidence_pack"
+        ] = evidence_pack
+
+        request.metadata[
+            "grounding_source"
+        ] = "mesh"
+
+        request.metadata[
+            "grounding_kind"
+        ] = "openalex_topic_community_route"
+
+        # request.json was initially written before MESH ran.
+        # Rewrite it now so every backend receives the same
+        # grounded request.
+        request_file.write_text(
+            json.dumps(
+                request.model_dump(
+                    mode="json"
+                ),
                 indent=2,
             )
             + "\n"
