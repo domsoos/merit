@@ -122,6 +122,9 @@ def _collect_topic_candidates(
     return list(candidates.values())[:40]
 
 
+from merit.telemetry import update_status
+
+
 def generate_live_grounding(
     claim: str,
     *,
@@ -139,6 +142,22 @@ def generate_live_grounding(
     claim = str(claim).strip()
     if not claim:
         raise ValueError("LIVE_GROUNDING_EMPTY_CLAIM")
+
+    run_id = run_dir.name
+
+    update_status(
+        run_dir,
+        run_id=run_id,
+        state="running",
+        stage="bootstrapping",
+        message="Validating MERIT/MESH runtime dependencies",
+        progress={
+            "retrieved": 0,
+            "reranked": 0,
+            "reviewed": 0,
+            "accepted": 0,
+        },
+    )
 
     required = [
         MESH_SRC,
@@ -164,6 +183,20 @@ def generate_live_grounding(
     #
     # 1. QueryPlanner
     #
+    update_status(
+        run_dir,
+        run_id=run_id,
+        state="running",
+        stage="query_planning",
+        message="Planning scientific literature queries",
+        progress={
+            "retrieved": 0,
+            "reranked": 0,
+            "reviewed": 0,
+            "accepted": 0,
+        },
+    )
+
     plan = plan_scientific_query(
         claim,
         chat_fn=chat_fn,
@@ -177,6 +210,20 @@ def generate_live_grounding(
     #
     # 2. Real OpenAlex topic candidates + RouteReviewer
     #
+    update_status(
+        run_dir,
+        run_id=run_id,
+        state="running",
+        stage="topic_routing",
+        message="Routing the scientific goal through OpenAlex topics",
+        progress={
+            "retrieved": 0,
+            "reranked": 0,
+            "reviewed": 0,
+            "accepted": 0,
+        },
+    )
+
     topic_candidates = _collect_topic_candidates(
         plan,
         run_dir,
@@ -235,6 +282,25 @@ def generate_live_grounding(
     if not paper_queries:
         paper_queries = [claim]
 
+    update_status(
+        run_dir,
+        run_id=run_id,
+        state="running",
+        stage="catalog_retrieval",
+        message=(
+            f"Retrieving literature for "
+            f"{len(paper_queries)} planned queries"
+        ),
+        progress={
+            "catalog_queries_total": len(paper_queries),
+            "catalog_queries_completed": 0,
+            "retrieved": 0,
+            "reranked": 0,
+            "reviewed": 0,
+            "accepted": 0,
+        },
+    )
+
     # Preserve the old scalar variable for downstream provenance while also
     # recording the real multi-query retrieval plan.
     retrieval_query = " || ".join(paper_queries)
@@ -263,6 +329,27 @@ def generate_live_grounding(
     first_catalog_result: dict[str, Any] | None = None
 
     for query_idx, paper_query in enumerate(paper_queries, start=1):
+        update_status(
+            run_dir,
+            run_id=run_id,
+            state="running",
+            stage="catalog_retrieval",
+            message=(
+                f"Retrieving catalog query "
+                f"{query_idx}/{len(paper_queries)}"
+            ),
+            progress={
+                "catalog_queries_total": len(paper_queries),
+                "catalog_queries_completed": query_idx - 1,
+                "retrieved": len(merged_papers)
+                if "merged_papers" in locals()
+                else 0,
+                "reranked": 0,
+                "reviewed": 0,
+                "accepted": 0,
+            },
+        )
+
         query_json = (
             run_dir
             / f"catalog_candidates_q{query_idx:02d}.json"
@@ -392,6 +479,24 @@ def generate_live_grounding(
     #
     # 4. Qwen semantic rerank
     #
+    update_status(
+        run_dir,
+        run_id=run_id,
+        state="running",
+        stage="semantic_rerank",
+        message="Semantic reranking with Qwen3-Embedding-4B",
+        progress={
+            "catalog_queries_total": len(paper_queries),
+            "catalog_queries_completed": len(paper_queries),
+            "retrieved": len(
+                catalog_result.get("papers") or []
+            ),
+            "reranked": 0,
+            "reviewed": 0,
+            "accepted": 0,
+        },
+    )
+
     qwen_json = run_dir / "qwen_reranked.json"
 
     qwen_env = dict(os.environ)
@@ -438,6 +543,27 @@ def generate_live_grounding(
     #
     # 5. Conservative batched EvidenceReviewer
     #
+
+    update_status(
+        run_dir,
+        run_id=run_id,
+        state="running",
+        stage="evidence_review",
+        message=(
+            f"Reviewing {len(review_papers)} papers "
+            f"with Muse-Glimmer"
+        ),
+        progress={
+            "retrieved": len(
+                catalog_result.get("papers") or []
+            ),
+            "reranked": len(papers),
+            "reviewed": 0,
+            "review_target": len(review_papers),
+            "accepted": 0,
+        },
+    )
+
     review_evidence, build_evidence_pack = (
         _load_mesh_evidence_api()
     )
@@ -450,6 +576,30 @@ def generate_live_grounding(
     ]
 
     for batch_index, batch in enumerate(batches, 1):
+        update_status(
+            run_dir,
+            run_id=run_id,
+            state="running",
+            stage="evidence_review",
+            message=(
+                f"Evidence review batch "
+                f"{batch_index}/{len(batches)}"
+            ),
+            progress={
+                "retrieved": len(
+                    catalog_result.get("papers") or []
+                ),
+                "reranked": len(papers),
+                "reviewed": min(
+                    (batch_index - 1)
+                    * int(review_batch_size),
+                    len(review_papers),
+                ),
+                "review_target": len(review_papers),
+                "accepted": 0,
+            },
+        )
+
         try:
             review = review_evidence(
                 claim=claim,
@@ -487,6 +637,23 @@ def generate_live_grounding(
             indent=2,
             ensure_ascii=False,
         ) + "\n"
+    )
+
+    update_status(
+        run_dir,
+        run_id=run_id,
+        state="running",
+        stage="evidence_pack",
+        message="Building accepted EvidencePack",
+        progress={
+            "retrieved": len(
+                catalog_result.get("papers") or []
+            ),
+            "reranked": len(papers),
+            "reviewed": len(review_papers),
+            "review_target": len(review_papers),
+            "accepted": 0,
+        },
     )
 
     pack = build_evidence_pack(
@@ -546,6 +713,42 @@ def generate_live_grounding(
             indent=2,
             ensure_ascii=False,
         ) + "\n"
+    )
+
+    update_status(
+        run_dir,
+        run_id=run_id,
+        state="completed",
+        stage="complete",
+        message=(
+            "Literature grounding completed: "
+            + str(result.get("status"))
+        ),
+        progress={
+            "retrieved": result.get(
+                "retrieved_paper_count",
+                0,
+            ),
+            "reranked": result.get(
+                "semantic_candidate_count",
+                0,
+            ),
+            "reviewed": result.get(
+                "reviewed_paper_count",
+                0,
+            ),
+            "review_target": result.get(
+                "reviewed_paper_count",
+                0,
+            ),
+            "accepted": result.get(
+                "accepted_paper_count",
+                0,
+            ),
+        },
+        extra={
+            "scientific_status": result.get("status"),
+        },
     )
 
     return result
