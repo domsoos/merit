@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "merit-scientist"
+version = "0.1.0"
+description = "Multi-agent Evidence-grounded Research and Integrated Testing"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.10,<3",
+    "typer>=0.15,<1",
+    "rich>=13,<15",
+    "gradio>=6,<7",
+]
+
+[project.scripts]
+merit = "merit.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/merit"]
