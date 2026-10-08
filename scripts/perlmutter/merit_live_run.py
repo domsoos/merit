@@ -504,6 +504,29 @@ def main() -> int:
             },
         }
 
+        result.update({
+            "target_accepted":
+                ground.get(
+                    "target_accepted"
+                ),
+            "target_reached":
+                ground.get(
+                    "target_reached"
+                ),
+            "review_budget":
+                ground.get(
+                    "review_budget"
+                ),
+            "review_stop_reason":
+                ground.get(
+                    "review_stop_reason"
+                ),
+            "review_selection":
+                ground.get(
+                    "review_selection"
+                ),
+        })
+
         write_json_artifact(
             run_dir,
             "result.json",
