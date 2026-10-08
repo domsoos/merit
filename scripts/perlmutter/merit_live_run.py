@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from merit.telemetry import (
+    write_json_artifact,
     append_event,
     atomic_write_json,
     fail_status,
@@ -227,6 +228,75 @@ def main() -> int:
             maximum=1.0,
         )
 
+        target_accepted_raw = request.get(
+            "target_accepted"
+        )
+
+        target_accepted = (
+            None
+            if target_accepted_raw is None
+            else bounded_int(
+                target_accepted_raw,
+                default=20,
+                minimum=1,
+                maximum=100,
+            )
+        )
+
+        max_reviewed_raw = request.get(
+            "max_reviewed"
+        )
+
+        max_reviewed = (
+            None
+            if max_reviewed_raw is None
+            else bounded_int(
+                max_reviewed_raw,
+                default=80,
+                minimum=1,
+                maximum=200,
+            )
+        )
+
+        recent_fraction_raw = request.get(
+            "recent_fraction"
+        )
+
+        recent_fraction = (
+            None
+            if recent_fraction_raw is None
+            else bounded_float(
+                recent_fraction_raw,
+                default=0.80,
+                minimum=0.0,
+                maximum=1.0,
+            )
+        )
+
+        recent_since = str(
+            request.get(
+                "recent_since"
+            )
+            or ""
+        ).strip() or None
+
+        recent_until = str(
+            request.get(
+                "recent_until"
+            )
+            or ""
+        ).strip() or None
+
+        if (
+            target_accepted is not None
+            and max_reviewed is not None
+            and max_reviewed
+            < target_accepted
+        ):
+            raise ValueError(
+                "MAX_REVIEWED_MUST_BE_GTE_TARGET_ACCEPTED"
+            )
+
         normalized_request = {
             "schema": REQUEST_SCHEMA,
             "run_id": run_id,
@@ -242,6 +312,16 @@ def main() -> int:
                 review_batch_size,
             "min_confidence":
                 min_confidence,
+            "target_accepted":
+                target_accepted,
+            "max_reviewed":
+                max_reviewed,
+            "recent_fraction":
+                recent_fraction,
+            "recent_since":
+                recent_since,
+            "recent_until":
+                recent_until,
         }
 
         atomic_write_json(
@@ -287,6 +367,11 @@ def main() -> int:
             min_confidence=(
                 min_confidence
             ),
+            target_accepted=target_accepted,
+            max_reviewed=max_reviewed,
+            recent_fraction=recent_fraction,
+            recent_since=recent_since,
+            recent_until=recent_until,
         )
 
         scientific_status = str(
@@ -419,8 +504,9 @@ def main() -> int:
             },
         }
 
-        atomic_write_json(
-            run_dir / "result.json",
+        write_json_artifact(
+            run_dir,
+            "result.json",
             result,
         )
 
@@ -527,8 +613,9 @@ def main() -> int:
                 traceback.format_exc(),
         }
 
-        atomic_write_json(
-            run_dir / "error.json",
+        write_json_artifact(
+            run_dir,
+            "error.json",
             failure,
         )
 

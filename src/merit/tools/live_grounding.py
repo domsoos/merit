@@ -125,6 +125,324 @@ def _collect_topic_candidates(
 from merit.telemetry import update_status
 
 
+
+def _paper_identity(
+    paper: dict[str, Any],
+) -> str:
+    for key in (
+        "work_id",
+        "doi",
+        "title",
+    ):
+        value = str(
+            paper.get(key)
+            or ""
+        ).strip()
+
+        if value:
+            return (
+                f"{key}:{value}"
+            )
+
+    return repr(
+        sorted(
+            paper.items()
+        )
+    )
+
+
+def _year_bound(
+    value: str | int | None,
+) -> int | None:
+    if value is None:
+        return None
+
+    if isinstance(value, int):
+        return value
+
+    text = str(value).strip()
+
+    if not text:
+        return None
+
+    prefix = text[:4]
+
+    if not prefix.isdigit():
+        raise ValueError(
+            f"INVALID_YEAR_BOUND={value}"
+        )
+
+    return int(prefix)
+
+
+def _publication_year(
+    paper: dict[str, Any],
+) -> int | None:
+    value = paper.get(
+        "publication_year"
+    )
+
+    if value not in (
+        None,
+        "",
+    ):
+        try:
+            return int(value)
+        except (
+            TypeError,
+            ValueError,
+        ):
+            pass
+
+    date_value = str(
+        paper.get(
+            "publication_date"
+        )
+        or ""
+    ).strip()
+
+    if (
+        len(date_value) >= 4
+        and date_value[:4].isdigit()
+    ):
+        return int(
+            date_value[:4]
+        )
+
+    return None
+
+
+def _select_review_candidates(
+    papers: list[dict[str, Any]],
+    *,
+    limit: int,
+    recent_fraction: float | None,
+    recent_since: str | int | None,
+    recent_until: str | int | None,
+) -> tuple[
+    list[dict[str, Any]],
+    dict[str, Any],
+]:
+    budget = min(
+        max(
+            1,
+            int(limit),
+        ),
+        len(papers),
+    )
+
+    if (
+        recent_fraction
+        is None
+    ):
+        selected = list(
+            papers[:budget]
+        )
+
+        return selected, {
+            "policy":
+                "qwen_rank_only",
+            "budget":
+                budget,
+            "recent_fraction":
+                None,
+            "recent_since":
+                None,
+            "recent_until":
+                None,
+            "selected_recent":
+                None,
+            "selected_unrestricted":
+                None,
+        }
+
+    fraction = float(
+        recent_fraction
+    )
+
+    if not (
+        0.0
+        <= fraction
+        <= 1.0
+    ):
+        raise ValueError(
+            "RECENT_FRACTION_MUST_BE_0_TO_1"
+        )
+
+    since_year = _year_bound(
+        recent_since
+    )
+
+    until_year = _year_bound(
+        recent_until
+    )
+
+    recent: list[
+        dict[str, Any]
+    ] = []
+
+    unrestricted: list[
+        dict[str, Any]
+    ] = []
+
+    for paper in papers:
+        year = _publication_year(
+            paper
+        )
+
+        is_recent = (
+            year is not None
+        )
+
+        if (
+            is_recent
+            and since_year is not None
+        ):
+            is_recent = (
+                year >= since_year
+            )
+
+        if (
+            is_recent
+            and until_year is not None
+        ):
+            is_recent = (
+                year <= until_year
+            )
+
+        if is_recent:
+            recent.append(
+                paper
+            )
+        else:
+            unrestricted.append(
+                paper
+            )
+
+    recent_quota = int(
+        round(
+            budget
+            * fraction
+        )
+    )
+
+    recent_quota = min(
+        max(
+            0,
+            recent_quota,
+        ),
+        budget,
+    )
+
+    unrestricted_quota = (
+        budget
+        - recent_quota
+    )
+
+    provisional = (
+        recent[
+            :recent_quota
+        ]
+        + unrestricted[
+            :unrestricted_quota
+        ]
+    )
+
+    selected_keys = {
+        _paper_identity(paper)
+        for paper in provisional
+    }
+
+    if (
+        len(selected_keys)
+        < budget
+    ):
+        for paper in papers:
+            key = _paper_identity(
+                paper
+            )
+
+            if key in selected_keys:
+                continue
+
+            selected_keys.add(
+                key
+            )
+
+            if (
+                len(selected_keys)
+                >= budget
+            ):
+                break
+
+    # Preserve original Qwen relevance ordering
+    # among the quota-selected candidates.
+    selected = [
+        paper
+        for paper in papers
+        if _paper_identity(
+            paper
+        )
+        in selected_keys
+    ][
+        :budget
+    ]
+
+    actual_recent = 0
+
+    for paper in selected:
+        year = _publication_year(
+            paper
+        )
+
+        is_recent = (
+            year is not None
+        )
+
+        if (
+            is_recent
+            and since_year is not None
+        ):
+            is_recent = (
+                year >= since_year
+            )
+
+        if (
+            is_recent
+            and until_year is not None
+        ):
+            is_recent = (
+                year <= until_year
+            )
+
+        if is_recent:
+            actual_recent += 1
+
+    return selected, {
+        "policy":
+            "soft_recent_quota",
+        "budget":
+            budget,
+        "recent_fraction":
+            fraction,
+        "recent_since":
+            recent_since,
+        "recent_until":
+            recent_until,
+        "requested_recent":
+            recent_quota,
+        "requested_unrestricted":
+            unrestricted_quota,
+        "selected_recent":
+            actual_recent,
+        "selected_unrestricted":
+            (
+                len(selected)
+                - actual_recent
+            ),
+    }
+
+
 def generate_live_grounding(
     claim: str,
     *,
@@ -134,6 +452,11 @@ def generate_live_grounding(
     review_top_k: int = 10,
     review_batch_size: int = 2,
     min_confidence: float = 0.55,
+    target_accepted: int | None = None,
+    max_reviewed: int | None = None,
+    recent_fraction: float | None = None,
+    recent_since: str | int | None = None,
+    recent_until: str | int | None = None,
 ) -> dict[str, Any]:
 
     run_dir = Path(run_dir)
@@ -535,136 +858,334 @@ def generate_live_grounding(
     )
 
     papers = list(reranked.get("papers") or [])
-    review_papers = papers[: max(1, int(review_top_k))]
 
-    if not review_papers:
-        raise RuntimeError("LIVE_GROUNDING_NO_RERANKED_PAPERS")
+    if not papers:
+        raise RuntimeError(
+            "LIVE_GROUNDING_NO_RERANKED_PAPERS"
+        )
+
+    adaptive_target = (
+        None
+        if target_accepted is None
+        else max(
+            1,
+            int(target_accepted),
+        )
+    )
+
+    review_budget = (
+        int(max_reviewed)
+        if max_reviewed is not None
+        else int(review_top_k)
+    )
+
+    review_budget = min(
+        max(
+            1,
+            review_budget,
+        ),
+        len(papers),
+    )
+
+    review_candidates, selection_meta = (
+        _select_review_candidates(
+            papers,
+            limit=review_budget,
+            recent_fraction=recent_fraction,
+            recent_since=recent_since,
+            recent_until=recent_until,
+        )
+    )
+
+    if not review_candidates:
+        raise RuntimeError(
+            "LIVE_GROUNDING_NO_REVIEW_CANDIDATES"
+        )
 
     #
     # 5. Conservative batched EvidenceReviewer
     #
-
-    update_status(
-        run_dir,
-        run_id=run_id,
-        state="running",
-        stage="evidence_review",
-        message=(
-            f"Reviewing {len(review_papers)} papers "
-            f"with Muse-Glimmer"
-        ),
-        progress={
-            "retrieved": len(
-                catalog_result.get("papers") or []
-            ),
-            "reranked": len(papers),
-            "reviewed": 0,
-            "review_target": len(review_papers),
-            "accepted": 0,
-        },
-    )
+    # In adaptive mode, rebuild the existing MESH
+    # EvidencePack after every batch. This preserves
+    # the exact accepted-evidence semantics rather
+    # than reimplementing role/confidence filtering.
+    #
 
     review_evidence, build_evidence_pack = (
         _load_mesh_evidence_api()
     )
 
-    merged_reviews: list[dict[str, Any]] = []
+    merged_reviews: list[
+        dict[str, Any]
+    ] = []
+
+    reviewed_papers: list[
+        dict[str, Any]
+    ] = []
+
+    batch_size = max(
+        1,
+        int(review_batch_size),
+    )
 
     batches = [
-        review_papers[i:i + review_batch_size]
-        for i in range(0, len(review_papers), review_batch_size)
+        review_candidates[
+            i:i + batch_size
+        ]
+        for i in range(
+            0,
+            len(review_candidates),
+            batch_size,
+        )
     ]
 
-    for batch_index, batch in enumerate(batches, 1):
-        update_status(
-            run_dir,
-            run_id=run_id,
-            state="running",
-            stage="evidence_review",
-            message=(
-                f"Evidence review batch "
-                f"{batch_index}/{len(batches)}"
-            ),
-            progress={
-                "retrieved": len(
-                    catalog_result.get("papers") or []
-                ),
-                "reranked": len(papers),
-                "reviewed": min(
-                    (batch_index - 1)
-                    * int(review_batch_size),
-                    len(review_papers),
-                ),
-                "review_target": len(review_papers),
-                "accepted": 0,
-            },
-        )
+    pack: dict[str, Any] = {}
+    accepted: list[
+        dict[str, Any]
+    ] = []
 
-        try:
-            review = review_evidence(
-                claim=claim,
-                papers=batch,
-                chat_fn=chat_fn,
-                seed=800 + batch_index,
-            )
-            merged_reviews.extend(
-                list(review.get("reviews") or [])
-            )
-        except Exception:
-            #
-            # Fail smaller, not looser.
-            #
-            for sub_index, paper in enumerate(batch, 1):
-                review = review_evidence(
-                    claim=claim,
-                    papers=[paper],
-                    chat_fn=chat_fn,
-                    seed=900 + batch_index * 10 + sub_index,
-                )
-                merged_reviews.extend(
-                    list(review.get("reviews") or [])
-                )
-
-    merged_review = {
-        "schema": "mesh-evidence-review-v1",
-        "claim": claim,
-        "reviews": merged_reviews,
-    }
-
-    (run_dir / "merged_review.json").write_text(
-        json.dumps(
-            merged_review,
-            indent=2,
-            ensure_ascii=False,
-        ) + "\n"
+    review_stop_reason = (
+        "fixed_review_budget_complete"
+        if adaptive_target is None
+        else "max_reviewed_exhausted"
     )
 
     update_status(
         run_dir,
-        run_id=run_id,
         state="running",
-        stage="evidence_pack",
-        message="Building accepted EvidencePack",
+        stage="evidence_review",
+        message=(
+            "Reviewing evidence"
+            if adaptive_target is None
+            else (
+                "Reviewing evidence adaptively "
+                f"until {adaptive_target} accepted "
+                "papers or review budget exhausted"
+            )
+        ),
         progress={
-            "retrieved": len(
-                catalog_result.get("papers") or []
-            ),
-            "reranked": len(papers),
-            "reviewed": len(review_papers),
-            "review_target": len(review_papers),
-            "accepted": 0,
+            "retrieved":
+                len(
+                    catalog_result.get(
+                        "papers"
+                    )
+                    or []
+                ),
+            "reranked":
+                len(papers),
+            "reviewed":
+                0,
+            "review_target":
+                review_budget,
+            "accepted":
+                0,
+            "accepted_target":
+                adaptive_target,
+        },
+        extra={
+            "review_selection":
+                selection_meta,
         },
     )
 
-    pack = build_evidence_pack(
-        claim=claim,
-        papers=review_papers,
-        evidence_review=merged_review,
-        min_confidence=float(min_confidence),
-        include_background=True,
+    for (
+        batch_index,
+        batch,
+    ) in enumerate(
+        batches,
+        1,
+    ):
+        try:
+            review = (
+                review_evidence(
+                    claim=claim,
+                    papers=batch,
+                    chat_fn=chat_fn,
+                    seed=(
+                        800
+                        + batch_index
+                    ),
+                )
+            )
+
+            merged_reviews.extend(
+                list(
+                    review.get(
+                        "reviews"
+                    )
+                    or []
+                )
+            )
+
+        except Exception:
+            #
+            # Fail smaller, not looser.
+            #
+            for (
+                sub_index,
+                paper,
+            ) in enumerate(
+                batch,
+                1,
+            ):
+                review = (
+                    review_evidence(
+                        claim=claim,
+                        papers=[paper],
+                        chat_fn=chat_fn,
+                        seed=(
+                            900
+                            + batch_index
+                            * 10
+                            + sub_index
+                        ),
+                    )
+                )
+
+                merged_reviews.extend(
+                    list(
+                        review.get(
+                            "reviews"
+                        )
+                        or []
+                    )
+                )
+
+        reviewed_papers.extend(
+            batch
+        )
+
+        merged_review = {
+            "schema":
+                "mesh-evidence-review-v1",
+            "claim":
+                claim,
+            "reviews":
+                merged_reviews,
+        }
+
+        (
+            run_dir
+            / "merged_review.json"
+        ).write_text(
+            json.dumps(
+                merged_review,
+                indent=2,
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        pack = build_evidence_pack(
+            claim=claim,
+            papers=reviewed_papers,
+            evidence_review=merged_review,
+            min_confidence=float(
+                min_confidence
+            ),
+            include_background=True,
+        )
+
+        accepted = list(
+            pack.get("papers")
+            or []
+        )
+
+        update_status(
+            run_dir,
+            state="running",
+            stage="evidence_review",
+            message=(
+                f"Evidence review batch "
+                f"{batch_index}/"
+                f"{len(batches)}"
+            ),
+            progress={
+                "retrieved":
+                    len(
+                        catalog_result.get(
+                            "papers"
+                        )
+                        or []
+                    ),
+                "reranked":
+                    len(papers),
+                "reviewed":
+                    len(
+                        reviewed_papers
+                    ),
+                "review_target":
+                    review_budget,
+                "accepted":
+                    len(accepted),
+                "accepted_target":
+                    adaptive_target,
+            },
+            extra={
+                "review_selection":
+                    selection_meta,
+            },
+        )
+
+        if (
+            adaptive_target
+            is not None
+            and len(accepted)
+            >= adaptive_target
+        ):
+            review_stop_reason = (
+                "target_reached"
+            )
+
+            break
+
+    merged_review = {
+        "schema":
+            "mesh-evidence-review-v1",
+        "claim":
+            claim,
+        "reviews":
+            merged_reviews,
+    }
+
+    (
+        run_dir
+        / "merged_review.json"
+    ).write_text(
+        json.dumps(
+            merged_review,
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
     )
 
-    accepted = list(pack.get("papers") or [])
+    if not pack:
+        pack = build_evidence_pack(
+            claim=claim,
+            papers=reviewed_papers,
+            evidence_review=merged_review,
+            min_confidence=float(
+                min_confidence
+            ),
+            include_background=True,
+        )
+
+        accepted = list(
+            pack.get("papers")
+            or []
+        )
+
+    target_reached = (
+        None
+        if adaptive_target is None
+        else (
+            len(accepted)
+            >= adaptive_target
+        )
+    )
 
     result = {
         "schema": "merit-live-paper-grounding-v1",
@@ -678,8 +1199,13 @@ def generate_live_grounding(
             catalog_result.get("papers") or []
         ),
         "semantic_candidate_count": len(papers),
-        "reviewed_paper_count": len(review_papers),
+        "reviewed_paper_count": len(reviewed_papers),
         "accepted_paper_count": len(accepted),
+        "target_accepted": adaptive_target,
+        "target_reached": target_reached,
+        "review_budget": review_budget,
+        "review_stop_reason": review_stop_reason,
+        "review_selection": selection_meta,
         "min_confidence": float(min_confidence),
         "query_plan": plan,
         "route_review": route,
@@ -700,6 +1226,16 @@ def generate_live_grounding(
                 "Muse-Glimmer-30B",
             "review_batch_size":
                 int(review_batch_size),
+            "review_budget":
+                review_budget,
+            "target_accepted":
+                adaptive_target,
+            "target_reached":
+                target_reached,
+            "review_stop_reason":
+                review_stop_reason,
+            "review_selection":
+                selection_meta,
             "retrieval_query":
                 retrieval_query,
             "exact_anchors":
