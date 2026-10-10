@@ -470,6 +470,33 @@ def reconcile_submission(
         or ""
     ).lower()
 
+    if task_status in {
+        "failed",
+        "error",
+        "cancelled",
+        "canceled",
+        "expired",
+    }:
+        error_code = (
+            f"SFAPI_TASK_{task_status.upper()}"
+        )
+
+        return update_status(
+            directory,
+            run_id=run_id,
+            state="failed",
+            stage="sfapi_submission",
+            message=(
+                f"SFAPI submission task ended: "
+                f"{task_status}"
+            ),
+            extra={
+                "sfapi_task_id": task_id,
+                "sfapi_task_status": task_status,
+                "error": error_code,
+            },
+        )
+
     if task_status not in {
         "complete",
         "completed",
