@@ -22,6 +22,9 @@ COPY src/merit \
 COPY services \
     /app/services
 
+# Allow NERSC Spin's non-root UID to import gateway modules
+RUN chmod -R a+rX /app/services /app/src
+
 EXPOSE 8000
 
 CMD ["python", "-m", "uvicorn", "services.gateway.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
