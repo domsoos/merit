@@ -1,0 +1,21 @@
+# Reference snapshot of the working HTTP health-check Ingress, 2026-10-12.
+# No TLS is configured. Do NOT send bearer tokens over HTTP.
+# Planned custom DNS merit-api.lbl.gov is NOT approved/active as of this snapshot.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ingress
+  namespace: merit-gateway
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: ingress.merit-gateway.development.svc.spin.nersc.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: merit-gateway
+                port:
+                  number: 8000

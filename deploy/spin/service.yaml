@@ -1,0 +1,17 @@
+# Reference copy of the Service created by Rancher from the Deployment port settings.
+# The LIVE Service has a Deployment ownerReference and Rancher management annotations.
+# Do NOT separately create/apply this over the existing Rancher-managed Service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: merit-gateway
+  namespace: merit-gateway
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      protocol: TCP
+  selector:
+    workload.user.cattle.io/workloadselector: apps.deployment-merit-gateway-merit-gateway

@@ -1,0 +1,73 @@
+# Sanitized reference snapshot of the working MERIT Spin Development Deployment.
+# Do not apply to a live Rancher-managed namespace without reviewing reconciliation.
+# Snapshot: 2026-10-12. Image is the tested permission hotfix, not a new release.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: merit-gateway
+  namespace: merit-gateway
+  labels:
+    workload.user.cattle.io/workloadselector: apps.deployment-merit-gateway-merit-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      workload.user.cattle.io/workloadselector: apps.deployment-merit-gateway-merit-gateway
+  template:
+    metadata:
+      labels:
+        workload.user.cattle.io/workloadselector: apps.deployment-merit-gateway-merit-gateway
+    spec:
+      imagePullSecrets:
+        - name: registry-nersc
+      securityContext:
+        runAsUser: 115007
+        runAsGroup: 112800
+        fsGroup: 112800
+      containers:
+        - name: container-0
+          image: registry.nersc.gov/m5216/domsoos/merit-gateway:f6de6b72c1f3-permfix1
+          imagePullPolicy: Always
+          workingDir: /app
+          ports:
+            - containerPort: 8000
+              name: http
+              protocol: TCP
+          securityContext:
+            runAsUser: 115007
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: MERIT_RUN_ROOT
+              value: /gateway/runs
+            - name: MERIT_PERLMUTTER_RUN_ROOT
+              value: /pscratch/sd/d/domsoos/merit/runs
+            - name: MERIT_PERLMUTTER_CODE_ROOT
+              value: /global/homes/d/domsoos/merit
+            - name: MERIT_SLURM_ACCOUNT
+              value: m5216_g
+            - name: MERIT_SLURM_QOS
+              value: shared
+            - name: MERIT_SLURM_CONSTRAINT
+              value: 'gpu&hbm80g'
+            - name: MERIT_CORS_ORIGINS
+              value: https://domsoos.github.io
+            - name: MERIT_GATEWAY_TOKEN_FILE
+              value: /etc/merit-secrets/merit-tokens.json
+          volumeMounts:
+            - name: vol-merit-cfs
+              mountPath: /gateway
+            - name: vol-merit-auth
+              mountPath: /etc/merit-secrets
+              readOnly: true
+      volumes:
+        - name: vol-merit-cfs
+          hostPath:
+            path: /global/cfs/cdirs/m5216/merit-gateway
+            type: Directory
+        - name: vol-merit-auth
+          secret:
+            secretName: merit-pilot-tokens
