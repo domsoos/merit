@@ -42,6 +42,7 @@ class PreparedRun:
     compute_dir: Path
     request_path: Path
     submit_script_path: Path
+    sfapi_script_path: Path
 
 
 def required_absolute_env(
@@ -251,9 +252,16 @@ def prepare_run(
         compute_request,
     )
 
+    perlmutter_control_dir = (
+        required_absolute_env(
+            "MERIT_PERLMUTTER_CONTROL_ROOT"
+        )
+        / run_id
+    )
+
     script = build_submission_script(
         run_id=run_id,
-        control_dir=control_dir,
+        control_dir=perlmutter_control_dir,
         compute_dir=compute_dir,
         code_root=code_root,
     )
@@ -300,6 +308,9 @@ def prepare_run(
         submit_script_path=(
             submit_script_path
         ),
+        sfapi_script_path=(
+            perlmutter_control_dir / "submit.slurm"
+        ),
     )
 
 
@@ -319,7 +330,7 @@ def submit_prepared_run(
     )
 
     task_id = client.submit_job(
-        prepared.submit_script_path
+        prepared.sfapi_script_path
     )
 
     (

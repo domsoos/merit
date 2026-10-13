@@ -57,6 +57,8 @@ spec:
               value: https://domsoos.github.io
             - name: MERIT_GATEWAY_TOKEN_FILE
               value: /etc/merit-secrets/merit-tokens.json
+            - name: MERIT_PERLMUTTER_CONTROL_ROOT
+              value: /global/cfs/cdirs/m5216/merit-gateway/runs
           volumeMounts:
             - name: vol-merit-cfs
               mountPath: /gateway
