@@ -1,0 +1,22 @@
+{
+  "experiment": "lifepo4_communication_development",
+  "eligible_for_paper_results": false,
+  "reason": "Original request and frozen evidence provenance not fully recovered",
+  "goal": "Generate a hypothesis to lower the effective Li migration barrier in LiFePO4, reported per crystallographic direction.",
+  "model": "muse-glimmer",
+  "source_run": "/pscratch/sd/d/domsoos/merit/runs/lifepo4-community-recovery-20260924",
+  "source_artifact_sha256": {
+    "candidates.json": "5f29b13e0368cb0818cc3c19b453df38ae41987ddd4094cfb18f7fad11e0b301",
+    "reviews.json": "a041cd4e5e3d2c85b0942a2fb361f178d342c6397410dc8c00fc8d2815e1d7d1",
+    "synthesis.json": "e64d22918430332710622633224fc94f353e3784072e7f46ea08f3fece0a42b1",
+    "result.json": "8486b471d3cc3c5ea0680377da0b388d852fe8dbe7f19707c807fce12b95b7bb",
+    "telemetry.jsonl": "81500b4df74ed34b4e3d57dcb0edee933c3c5092493495e68cfaf4933e0d0a66"
+  },
+  "candidate_count": 4,
+  "conditions": {
+    "C0": "Existing independent hypotheses; evaluation pending",
+    "C1": "Synthesis-only generation pending",
+    "C2": "Existing blind-review-and-synthesis execution",
+    "C3": "Optional; not implemented"
+  }
+}
