@@ -11,6 +11,8 @@ from fastapi import (
     status,
 )
 
+from fastapi.staticfiles import StaticFiles
+
 from fastapi.middleware.cors import (
     CORSMiddleware,
 )
@@ -22,6 +24,8 @@ from fastapi.responses import (
 from merit.telemetry import (
     atomic_write_json,
 )
+
+from services.review_portal.routes import make_review_router
 
 from services.gateway.auth import (
     require_user,
@@ -312,6 +316,17 @@ def create_app(
             "events":
                 events,
         }
+
+    app.include_router(make_review_router())
+
+    site_dir = Path(__file__).resolve().parent / "site"
+    if (site_dir / "index.html").is_file():
+        app.mount(
+            "/",
+            StaticFiles(directory=str(site_dir), html=True),
+            name="merit_website",
+        )
+
 
     return app
 
