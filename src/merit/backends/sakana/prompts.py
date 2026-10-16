@@ -166,11 +166,7 @@ def context_block(
             [
                 "",
                 "SUPPLIED EVIDENCE PACK",
-                json.dumps(
-                    evidence,
-                    indent=2,
-                    ensure_ascii=False,
-                ),
+                evidence if isinstance(evidence, str) else json.dumps(evidence, indent=2, ensure_ascii=False),
             ]
         )
     else:

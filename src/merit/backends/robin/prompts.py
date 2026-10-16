@@ -94,11 +94,7 @@ def build_generation_prompt(request: dict[str, Any]) -> str:
             [
                 "",
                 "SUPPLIED SCIENTIFIC EVIDENCE",
-                json.dumps(
-                    evidence,
-                    indent=2,
-                    ensure_ascii=False,
-                ),
+                evidence if isinstance(evidence, str) else json.dumps(evidence, indent=2, ensure_ascii=False),
             ]
         )
     else:
