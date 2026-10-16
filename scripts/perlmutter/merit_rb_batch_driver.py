@@ -24,7 +24,7 @@ LIMITS = {
     "cosci": (["--wall-clock", "600", "--concurrency", "1", "--max-ideas", "4"], 1100),
     "robin": (["--ranking-concurrency", "2", "--timeout", "1200"], 1450),
     "sakana": (["--root-drafts", "2", "--expansions", "6", "--max-depth", "3",
-                "--max-children", "2", "--timeout", "1500"], 1850),
+                "--max-children", "2", "--timeout", "1500"], 5400),
 }
 
 
