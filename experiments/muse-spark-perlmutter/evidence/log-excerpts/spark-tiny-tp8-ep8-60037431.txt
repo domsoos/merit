@@ -1,0 +1,25 @@
+RANK_START rank=6 node=nid008393 device=cuda:2
+RANK_START rank=7 node=nid008393 device=cuda:3
+RANK_START rank=4 node=nid008393 device=cuda:0
+RANK_START rank=5 node=nid008393 device=cuda:1
+RANK_START rank=0 node=nid008344 device=cuda:0
+RANK_START rank=1 node=nid008344 device=cuda:1
+RANK_START rank=2 node=nid008344 device=cuda:2
+RANK_START rank=3 node=nid008344 device=cuda:3
+PLANS rank=4 TP=True EP=True BACKEND=grouped_mm
+PLANS rank=5 TP=True EP=True BACKEND=grouped_mm
+PLANS rank=6 TP=True EP=True BACKEND=grouped_mm
+PLANS rank=7 TP=True EP=True BACKEND=grouped_mm
+PLANS rank=0 TP=True EP=True BACKEND=grouped_mm
+PLANS rank=1 TP=True EP=True BACKEND=grouped_mm
+PLANS rank=3 TP=True EP=True BACKEND=grouped_mm
+PLANS rank=2 TP=True EP=True BACKEND=grouped_mm
+DISTRIBUTED_FORWARD_PASS rank=4 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=5 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=7 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=6 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=0 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=1 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=2 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=3 shape=(2, 16, 128) dtype=torch.bfloat16
+TP8_EP8_JOB=PASS

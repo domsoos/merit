@@ -1,0 +1,14 @@
+JobID|JobName|State|Elapsed|ExitCode|AllocNodes
+59994604|spark-32gpu-nccl-smoke|FAILED|00:00:24|1:0|8
+59995511|spark-nccl-binding-1node|FAILED|00:00:09|2:0|1
+60000944|spark-nccl-binding-1node|FAILED|00:00:22|1:0|1
+60008220|spark-nccl-allvisible|COMPLETED|00:00:24|0:0|1
+60015640|spark-nccl-allvisible|COMPLETED|00:00:32|0:0|2
+60019442|spark-nccl-allvisible|COMPLETED|00:00:41|0:0|8
+60032765|spark-nccl-ofi|COMPLETED|00:00:22|0:0|2
+60033173|spark-nccl-ofi|COMPLETED|00:00:23|0:0|2
+60033299|spark-sm80-kernel|COMPLETED|00:00:32|0:0|1
+60035463|spark-tiny-tp4-ep4|FAILED|00:00:34|1:0|1
+60036433|spark-tiny-tp4-ep4|COMPLETED|00:00:35|0:0|1
+60038289|spark-tiny-tp32-ep32|COMPLETED|00:00:39|0:0|8
+60038663|spark-tp32-reference|COMPLETED|00:00:36|0:0|1

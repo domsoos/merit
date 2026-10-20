@@ -1,0 +1,132 @@
+TP32_EP32_JOB=60038289
+RANK_START rank=11 node=nid008380 device=cuda:3
+RANK_START rank=8 node=nid008380 device=cuda:0
+RANK_START rank=10 node=nid008380 device=cuda:2
+RANK_START rank=9 node=nid008380 device=cuda:1
+RANK_START rank=12 node=nid008381 device=cuda:0
+RANK_START rank=15 node=nid008381 device=cuda:3
+RANK_START rank=14 node=nid008381 device=cuda:2
+RANK_START rank=13 node=nid008381 device=cuda:1
+RANK_START rank=1 node=nid008257 device=cuda:1
+RANK_START rank=0 node=nid008257 device=cuda:0
+RANK_START rank=2 node=nid008257 device=cuda:2
+RANK_START rank=3 node=nid008257 device=cuda:3
+RANK_START rank=22 node=nid008404 device=cuda:2
+RANK_START rank=20 node=nid008404 device=cuda:0
+RANK_START rank=21 node=nid008404 device=cuda:1
+RANK_START rank=23 node=nid008404 device=cuda:3
+RANK_START rank=30 node=nid008408 device=cuda:2
+RANK_START rank=31 node=nid008408 device=cuda:3
+RANK_START rank=28 node=nid008408 device=cuda:0
+RANK_START rank=29 node=nid008408 device=cuda:1
+RANK_START rank=17 node=nid008401 device=cuda:1
+RANK_START rank=19 node=nid008401 device=cuda:3
+RANK_START rank=18 node=nid008401 device=cuda:2
+RANK_START rank=16 node=nid008401 device=cuda:0
+RANK_START rank=26 node=nid008405 device=cuda:2
+RANK_START rank=27 node=nid008405 device=cuda:3
+RANK_START rank=24 node=nid008405 device=cuda:0
+RANK_START rank=25 node=nid008405 device=cuda:1
+RANK_START rank=7 node=nid008377 device=cuda:3
+RANK_START rank=5 node=nid008377 device=cuda:1
+RANK_START rank=4 node=nid008377 device=cuda:0
+RANK_START rank=6 node=nid008377 device=cuda:2
+MODEL_LOADED rank=4 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=6 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=5 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=7 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=12 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=15 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=13 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=14 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=16 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=18 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=17 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=19 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=28 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=30 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=31 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=29 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=10 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=8 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=9 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=11 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=20 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=22 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=21 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=23 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=26 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=24 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=25 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=27 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=0 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=2 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=3 TP=True EP=True BACKEND=grouped_mm
+MODEL_LOADED rank=1 TP=True EP=True BACKEND=grouped_mm
+DISTRIBUTED_FORWARD_PASS rank=8 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=9 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=10 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=11 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=20 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=21 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=22 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=23 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=26 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=27 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=24 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=25 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=16 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=17 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=18 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=19 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=12 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=13 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=15 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=14 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=28 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=29 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=30 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=31 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=0 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=2 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=3 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=1 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=4 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=5 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=6 shape=(2, 32, 1024) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=7 shape=(2, 32, 1024) dtype=torch.bfloat16
+REPLICA_MAX_ABS_DIFF=0.00000000
+REPLICA_CHECK_PASS rank=0
+REPLICA_CHECK_PASS rank=1
+REPLICA_CHECK_PASS rank=16
+REPLICA_CHECK_PASS rank=2
+REPLICA_CHECK_PASS rank=17
+REPLICA_CHECK_PASS rank=3
+REPLICA_CHECK_PASS rank=8
+REPLICA_CHECK_PASS rank=24
+REPLICA_CHECK_PASS rank=4
+REPLICA_CHECK_PASS rank=18
+REPLICA_CHECK_PASS rank=20
+REPLICA_CHECK_PASS rank=28
+REPLICA_CHECK_PASS rank=12
+REPLICA_CHECK_PASS rank=9
+REPLICA_CHECK_PASS rank=25
+REPLICA_CHECK_PASS rank=5
+REPLICA_CHECK_PASS rank=19
+REPLICA_CHECK_PASS rank=21
+REPLICA_CHECK_PASS rank=29
+REPLICA_CHECK_PASS rank=13
+REPLICA_CHECK_PASS rank=10
+REPLICA_CHECK_PASS rank=26
+REPLICA_CHECK_PASS rank=6
+REPLICA_CHECK_PASS rank=22
+REPLICA_CHECK_PASS rank=30
+REPLICA_CHECK_PASS rank=14
+REPLICA_CHECK_PASS rank=11
+REPLICA_CHECK_PASS rank=27
+REPLICA_CHECK_PASS rank=7
+REPLICA_CHECK_PASS rank=23
+REPLICA_CHECK_PASS rank=31
+REPLICA_CHECK_PASS rank=15
+TP32_EP32_DISTRIBUTED_EXECUTION=PASS
+TP32_EP32_JOB=PASS
