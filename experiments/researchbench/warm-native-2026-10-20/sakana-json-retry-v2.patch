@@ -1,0 +1,85 @@
+--- a/src/merit/backends/sakana/engine.py
++++ b/src/merit/backends/sakana/engine.py
+@@ -87,6 +87,7 @@
+         temperature: float,
+         max_tokens: int,
+         node_id: str | None = None,
++        _json_retry: int = 0,
+     ) -> dict[str, Any]:
+         self.call_index += 1
+ 
+@@ -235,9 +236,71 @@
+             row
+         )
+ 
+-        return extract_json(
+-            content
+-        )
++
++        try:
++            return extract_json(content)
++        except ValueError as exc:
++            from os import environ
++
++            row["json_retry_index"] = _json_retry
++            row["json_parse_error"] = repr(exc)
++
++            audit_file = environ.get(
++                "MERIT_SAKANA_REJECT_LOG"
++            )
++
++            if audit_file:
++                audit = {
++                    "timestamp_unix": time.time(),
++                    "call_index": self.call_index,
++                    "stage": stage,
++                    "node_id": node_id,
++                    "retry_index": _json_retry,
++                    "error": repr(exc),
++                    "finish_reason": choices[0].get(
++                        "finish_reason"
++                    ),
++                    "usage": usage,
++                    "raw_content": content,
++                }
++                with Path(audit_file).open(
++                    "a", encoding="utf-8"
++                ) as handle:
++                    handle.write(
++                        json.dumps(
++                            audit, ensure_ascii=False
++                        ) + "\n"
++                    )
++
++            if _json_retry >= 2:
++                raise
++
++            retry_messages = messages
++
++            if _json_retry == 1:
++                retry_messages = [
++                    *messages,
++                    {
++                        "role": "user",
++                        "content": (
++                            "The previous answer could not "
++                            "be parsed. Return exactly one "
++                            "valid JSON object satisfying "
++                            "the original requested schema. "
++                            "No commentary or markdown."
++                        ),
++                    },
++                ]
++
++            return self.chat(
++                stage=stage,
++                messages=retry_messages,
++                temperature=temperature,
++                max_tokens=max_tokens,
++                node_id=node_id,
++                _json_retry=_json_retry + 1,
++            )
++
+ 
+ 
+ def validate_hypothesis(

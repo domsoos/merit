@@ -1,0 +1,12 @@
+{
+  "variant": "sakana-json-response-retry-v2",
+  "retry_policy": "maximum_two_retries_on_json_extraction_error",
+  "original_source_sha256": "a5ce01ffb20fe6f9f6e24266b8b4ea1220d58184b13cbc8e0f3dbba9518ad682",
+  "patched_source_sha256": "952a561e0f918d28116f3b7a42ed04ee70858e1e1ba8ce6f47fb6602e467e898",
+  "base_commit": "b8c250d9201db2761473d0dab84b2a48f036c5fa",
+  "benchmark_worklist_position": 902,
+  "benchmark_question_index": 275,
+  "native_system": "sakana",
+  "endpoint": "http://127.0.0.1:26040/v1",
+  "created_utc": "2026-10-20T15:55:00.064594+00:00"
+}
