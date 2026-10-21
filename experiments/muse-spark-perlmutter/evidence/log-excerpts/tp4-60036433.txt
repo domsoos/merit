@@ -1,0 +1,13 @@
+RANK_START rank=3 device=cuda:3 gpu=NVIDIA A100-SXM4-80GB
+RANK_START rank=1 device=cuda:1 gpu=NVIDIA A100-SXM4-80GB
+RANK_START rank=0 device=cuda:0 gpu=NVIDIA A100-SXM4-80GB
+RANK_START rank=2 device=cuda:2 gpu=NVIDIA A100-SXM4-80GB
+PLANS rank=2 TP=True EP=True EXPERT_BACKEND=grouped_mm
+PLANS rank=3 TP=True EP=True EXPERT_BACKEND=grouped_mm
+PLANS rank=0 TP=True EP=True EXPERT_BACKEND=grouped_mm
+PLANS rank=1 TP=True EP=True EXPERT_BACKEND=grouped_mm
+DISTRIBUTED_FORWARD_PASS rank=1 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=2 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=3 shape=(2, 16, 128) dtype=torch.bfloat16
+DISTRIBUTED_FORWARD_PASS rank=0 shape=(2, 16, 128) dtype=torch.bfloat16
+TP4_EP4_JOB=PASS
