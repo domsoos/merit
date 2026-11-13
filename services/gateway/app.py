@@ -318,6 +318,8 @@ def create_app(
         }
 
     app.include_router(make_review_router())
+    from services.gateway.workspace_router_v1 import make_workspace_router
+    app.include_router(make_workspace_router(require_user, sfapi_factory=sfapi_factory))
 
     site_dir = Path(__file__).resolve().parent / "site"
     if (site_dir / "index.html").is_file():
