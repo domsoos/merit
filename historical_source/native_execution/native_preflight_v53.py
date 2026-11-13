@@ -10,24 +10,7 @@ import sys
 import tempfile
 from legacy_pack_v53 import active_view
 
-TOKEN_CHECK="""import json,os,sys
-from pathlib import Path
-from transformers import AutoTokenizer
-from coverage_assessment import assess_pack
-folder=Path(sys.argv[1]);pack=json.loads((folder/'pack.json').read_text())
-tokenizer=AutoTokenizer.from_pretrained(os.environ['MERIT_MODEL_PATH'],local_files_only=True)
-template=Path(os.environ['MERIT_MODEL_PATH'])/'chat_template.jinja'
-if template.is_file():tokenizer.chat_template=template.read_text()
-if not tokenizer.chat_template:raise ValueError('MODEL_CHAT_TEMPLATE_REQUIRED')
-class Captured(Exception):pass
-def inspect(**request):
-    messages=[{'role':'system','content':request['system_prompt']},{'role':'user','content':request['user_prompt']}]
-    count=len(tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True))
-    if count+request['max_tokens']+512>int(os.environ['MERIT_MAX_MODEL_LEN']):raise ValueError('COVERAGE_CONTEXT_EXCEEDS_MODEL')
-    raise Captured
-try:assess_pack(goal=pack['claim'],pack=pack,chat_fn=inspect,output=folder/'unused.json')
-except Captured:print('EXACT_COVERAGE_CONTEXT_CPU=PASS')
-"""
+TOKEN_CHECK="import json,os,sys\nfrom pathlib import Path\nfrom transformers import AutoTokenizer\nfrom coverage_assessment import assess_pack\nfolder=Path(sys.argv[1]);pack=json.loads((folder/'pack.json').read_text())\ntokenizer=AutoTokenizer.from_pretrained(os.environ['MERIT_MODEL_PATH'],local_files_only=True)\ntemplate=Path(os.environ['MERIT_MODEL_PATH'])/'chat_template.jinja'\nif template.is_file():tokenizer.chat_template=template.read_text()\nif not tokenizer.chat_template:raise ValueError('MODEL_CHAT_TEMPLATE_REQUIRED')\nclass Captured(Exception):pass\ndef inspect(**request):\n    messages=[{'role':'system','content':request['system_prompt']},{'role':'user','content':request['user_prompt']}]\n    count=len(tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True))\n    if count+request['max_tokens']+512>int(os.environ['MERIT_MAX_MODEL_LEN']):raise ValueError('COVERAGE_CONTEXT_EXCEEDS_MODEL')\n    raise Captured\ntry:assess_pack(goal=pack['claim'],pack=pack,chat_fn=inspect,output=folder/'unused.json')\nexcept Captured:print('EXACT_COVERAGE_CONTEXT_CPU=PASS')\n\nimport xgrammar as xgr\nfrom typed_coverage_v54 import schema\nxgr.Grammar.from_json_schema(json.dumps(schema(pack)))\nprint('TYPED_COVERAGE_SCHEMA_CPU=PASS')\n"
 
 
 def check(repo,runtime,claim,pack,review,env,run=subprocess.run):
