@@ -6,7 +6,7 @@ from pathlib import Path
 import time
 from sakana_checkpoint_v58 import read,sha,canonical,atomic
 
-PARAMETERS=['--root-drafts','2','--expansions','6','--max-depth','3','--max-children','2','--timeout','180']
+PARAMETERS=['--root-drafts','2','--expansions','6','--max-depth','3','--max-children','2','--timeout','600']
 
 
 def verified_bundle(path,pin):
@@ -84,6 +84,7 @@ def install(driver):
         print('NATIVE_REUSED=3; EXECUTING=sakana; ROOTS=2; EXPANSIONS=6',flush=True)
         import threading
         stop=stop or threading.Event();deadline=time.monotonic()+time_budget
+        os.environ['MERIT_SAKANA_WALL_V58']=str(time_budget)
         row=driver.run_system(('sakana',command,time_budget),Path(request),root,base_url,model,deadline,stop)
         rows.append(dict(row,imported=False,executed_in_this_job=True))
         manifest['systems']=rows;atomic(root/'native-manifest.json',manifest)

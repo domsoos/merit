@@ -55,7 +55,7 @@ def check(runtime,repo):
             assert (output/'SUCCESS').exists()==(path.parent==runtime)
         shutil.rmtree(Path('/tmp')/('merit-cosci-'+request['run_id']+'-'+str(os.getpid())))
         auth=repo/'runtime/native-auth-v29';sys.path[:0]=[str(auth),str(auth/'src')]
-        engine=load('cpu_sakana_engine',auth/'src/merit/backends/sakana/engine.py');install(engine)
+        engine=load('cpu_sakana_engine',auth/'src/merit/backends/sakana/engine.py');engine._merit_request_v29=lambda cls,*a,**kw:cls(*a,**kw);install(engine)
         stages=['draft_roots','score_root','score_root']+['expand','score_child']*6+['final_select'];seen=[];fail=[True]
         hypothesis={k:'SYNTHETIC '+k for k in ('title','hypothesis','mechanism','predicted_outcome','falsification_test','rationale')}
         score={k:8 for k in ('grounding','plausibility','mechanism','specificity','falsifiability','novelty','experimental_value','overall')};score['critique']='SYNTHETIC'
@@ -68,10 +68,13 @@ def check(runtime,repo):
             payload=json.loads(request.data);index=payload['seed']-engine.SEED;seen.append(index)
             if index==5 and fail[0]:fail[0]=False;raise TimeoutError('SYNTHETIC TRANSPORT INTERRUPTION')
             kind=stages[index-1]
+            from native_tune_v59 import CAPS
+            assert payload['max_tokens']==CAPS[kind] and payload['response_format']['type']=='json_schema'
+            assert timeout>200
             value=dict(drafts=[hypothesis,hypothesis]) if kind=='draft_roots' else score if kind.startswith('score') else hypothesis if kind=='expand' else dict(winner_id='n000',reasoning='SYNTHETIC')
             return Response(canonical(dict(choices=[dict(message=dict(content=json.dumps(value)),finish_reason='stop')],usage=dict(prompt_tokens=10,completion_tokens=20,total_tokens=30))))
-        kwargs=dict(request=request,base_url='http://127.0.0.1:1/v1',model='CPU_FIXTURE',timeout=180,root_drafts=2,expansions=6,max_depth=3,max_children=2)
-        with patch.dict(os.environ,MERIT_SAKANA_CHECKPOINT_V58=str(base/'checkpoint')),patch.object(engine,'_merit_request_v29',lambda cls,*a,**kw:cls(*a,**kw)),patch.object(engine.urllib.request,'urlopen',http):
+        kwargs=dict(request=request,base_url='http://127.0.0.1:1/v1',model='CPU_FIXTURE',timeout=600,root_drafts=2,expansions=6,max_depth=3,max_children=2)
+        with patch.dict(os.environ,MERIT_SAKANA_CHECKPOINT_V58=str(base/'checkpoint')),patch.object(engine.urllib.request,'urlopen',http):
             try:engine.run_sakana(output_dir=base/'interrupted',**kwargs)
             except TimeoutError:pass
             else:raise AssertionError('EXPECTED_SYNTHETIC_INTERRUPTION')
@@ -83,4 +86,7 @@ def check(runtime,repo):
         print('COSCI_MARKER_REPAIR=PASS; THREE_OUTPUT_IMPORT=PASS; SAKANA_16_STAGES_AND_RESUME=PASS; SYNTHETIC_ONLY; MODEL_CALLS=0; GPU_JOBS=0')
 
 
-if __name__=='__main__':check(*sys.argv[1:3])
+if __name__=='__main__':
+    check(*sys.argv[1:3])
+    from native_tune_v59 import check_progress
+    check_progress(sys.argv[1])

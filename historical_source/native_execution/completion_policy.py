@@ -7,17 +7,18 @@ from continue_context_v53 import read, old_hold, sha, lock, write
 
 
 def previous(c):
-    from native_control_v58 import audit
+    from control_timeout_v59 import audit
     return audit(c)
+
 
 
 
 
 def guard(c):
     _, hashes = previous(c)
-    if c.profile.get('prior_c0_gpu_seconds') != 8926 or c.profile.get('parent_hold_sha256') != hashes:
+    if c.profile.get('prior_c0_gpu_seconds') != 9966 or c.profile.get('parent_hold_sha256') != hashes:
         raise ValueError('PARENT_C0_ACCOUNTING_CHANGED')
-    if c.profile.get('proposed_new_wall_seconds') != 2880 or c.profile.get('total_c0_cap_gpu_seconds') != 14686:
+    if c.profile.get('proposed_new_wall_seconds') != 2340 or c.profile.get('total_c0_cap_gpu_seconds') != 14686:
         raise ValueError('COMPLETION_BUDGET_PROFILE_CHANGED')
     if sha(c.api._read_file(Path(c.profile['native_reuse_path'])))!=c.profile['native_reuse_sha256']:raise ValueError('NATIVE_REUSE_DESCRIPTOR_CHANGED')
     from context_policy import read as context_read
@@ -27,8 +28,9 @@ def guard(c):
 
 def paused(c,exchange):
     guard(c)
-    from native_control_v58 import paused as check
+    from control_timeout_v59 import paused as check
     return check(c,exchange)
+
 
 
 

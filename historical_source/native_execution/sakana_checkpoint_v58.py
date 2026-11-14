@@ -27,7 +27,10 @@ def atomic(path,value):
 def install(engine):
     original_run=engine.run_sakana;original_chat=engine.LocalOpenAIClient.chat
     active={}
+    from native_tune_v59 import install_policy
+    prepare=install_policy(engine,active)
     def chat(self,**kwargs):
+        kwargs=prepare(kwargs)
         root=active['root'];index=self.call_index+1
         signature=sha(canonical(dict(model=self.model,call_index=index,seed=engine.SEED+index,**kwargs)))
         path=root/('%03d.json'%index)
@@ -56,7 +59,7 @@ def install(engine):
         if root.is_symlink():raise ValueError('PRIVATE_SAKANA_CHECKPOINT_REQUIRED')
         root.mkdir(mode=0o700,parents=True,exist_ok=True)
         identity={k:kwargs[k] for k in ('request','model','root_drafts','expansions','max_depth','max_children')}
-        identity.update(schema='merit-sakana-checkpoint-v58',model_revision=os.environ.get('MERIT_MODEL_REVISION'),engine_sha256=sha(read(Path(engine.__file__))),
+        identity.update(policy_sha256=engine.__merit_policy_sha256,schema='merit-sakana-checkpoint-v58',model_revision=os.environ.get('MERIT_MODEL_REVISION'),engine_sha256=sha(read(Path(engine.__file__))),
             checkpoint_source_sha256=sha(read(Path(__file__))))
         path=root/'identity.json'
         if path.exists():
@@ -64,6 +67,7 @@ def install(engine):
         else:atomic(path,identity)
         active.update(root=root,calls=1+kwargs['root_drafts']+2*kwargs['expansions']+1,
             deadline=time.monotonic()+int(os.environ.get('MERIT_SAKANA_WALL_V58','1800'))-10,cached=0,executed=0)
+        active['output']=kwargs['output_dir']
         result=original_run(**kwargs)
         result['checkpoint_accounting']=dict(reused_stage_calls=active['cached'],model_calls_in_this_attempt=active['executed'],historical_usage_preserved=True)
         atomic(Path(kwargs['output_dir'])/'result.json',result)

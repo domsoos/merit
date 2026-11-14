@@ -23,12 +23,12 @@ def reconcile(c):
         row=terminal(c,job,plan['job_name']);spent=2*int(row['ElapsedRaw'])
         from completion_policy import guard
         guard(c)
-        if spent>5760:raise ValueError('NEW_HOLD_BUDGET_EXCEEDED_RECONCILE_REQUIRED')
+        if spent>4680:raise ValueError('NEW_HOLD_BUDGET_EXCEEDED_RECONCILE_REQUIRED')
         hold=read(c,c.hold);hold.update(state='ACCOUNTED',spent_gpu_seconds=spent,terminal_allocation=row)
         write(c,c.hold,hold)
         plan.update(slurm_job_id=job,allocation_terminal_verified=True,new_spent_gpu_seconds=spent);write(c,c.plan,plan)
         if old_hold(c)!=plan['old_hold_sha256']:raise ValueError('ORIGINAL_HOLD_CHANGED')
-    print('NEW_HOLD_ACCOUNTED; GPU_SECONDS='+str(spent)+'; ATTEMPT_CAP=5760; PRIOR_C0_SPEND=8926; TOTAL_C0_CAP=14686; ORIGINAL_HOLD_UNCHANGED')
+    print('NEW_HOLD_ACCOUNTED; GPU_SECONDS='+str(spent)+'; ATTEMPT_CAP=4680; PRIOR_C0_SPEND=9966; TOTAL_C0_CAP=14686; ORIGINAL_HOLD_UNCHANGED')
 
 
 def terminal(c,job,name):
