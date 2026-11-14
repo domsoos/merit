@@ -84,7 +84,7 @@ def preflight(repo,runtime,runtime_sha,legacy,legacy_sha,output):
         allocation_enabled=False,live_tokenizer_canary_verified=False,current_coverage_required=True,
         native_execution_verified=False,community_execution_verified=False,model_calls=0,gpu_allocations=0)
     output.parent.mkdir(mode=0o700,parents=True,exist_ok=True);checkpoint(output,profile)
-    print('C0_ORIGINAL_HISTORY_AND_MODEL_CHECKS=PASS; ORIGINAL_TERMINAL_JOBS=9; OLD_HOLD_UNCHANGED; NEW_ALLOCATIONS=0')
+    print('C0_CONTINUATION_CPU_PREFLIGHT=PASS; TERMINAL_JOBS=9; OLD_HOLD_UNCHANGED; OLD_GPU_SECONDS_LEFT=352; NEW_HOLD_REQUIRED=TRUE; START_DISABLED=TRUE; NEW_ALLOCATIONS=0')
     return profile
 
 if __name__=='__main__':
