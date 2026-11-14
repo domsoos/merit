@@ -13,6 +13,8 @@ def previous(c):
          '87f77580b897f2581301a01e80843ae824c81dfefcff8df1f8d612723e9d0dd6', 'c0-new-hold-v53.json'),
         ('v54', '61249308', '1314', 2628,
          'b3526e775eacee2cd4478cdabc4cac8a10b39472ed6f1e598da208162585358e', 'c0-resume-hold-v54.json'),
+        ('v55', '61287348', '434', 868,
+         'ceee90adee2c5e99aae13c7ab355749483776a2852b25e7271c88786bb8bb781', 'c0-completion-hold-v55.json'),
     ):
         plan = read(c, c.folder / ('c0-continuation-' + version + '.json'))
         hold = read(c, c.folder / hold_name)
@@ -22,7 +24,7 @@ def previous(c):
                 or plan.get('relay_final_sync_verified') is not True
                 or plan.get('profile_sha256') != profile or hold.get('profile_sha256') != profile
                 or hold.get('state') != 'ACCOUNTED' or hold.get('spent_gpu_seconds') != spent
-                or hold.get('reserved_gpu_seconds') != (7200 if version == 'v53' else 6360)
+                or hold.get('reserved_gpu_seconds') != (6360 if version == 'v54' else 7200)
                 or hold.get('nonce') != plan.get('nonce') or old_hold(c) != plan['old_hold_sha256']):
             raise ValueError('EXACT_PRIOR_C0_ACCOUNTING_REQUIRED')
         row = c.c.terminal_record(job, plan['job_name'])
@@ -35,18 +37,21 @@ def previous(c):
 
 def guard(c):
     _, hashes = previous(c)
-    if c.profile.get('prior_c0_gpu_seconds') != 3422 or c.profile.get('parent_hold_sha256') != hashes:
+    if c.profile.get('prior_c0_gpu_seconds') != 4290 or c.profile.get('parent_hold_sha256') != hashes:
         raise ValueError('PARENT_C0_ACCOUNTING_CHANGED')
-    if c.profile.get('proposed_new_wall_seconds') != 3600 or c.profile.get('total_c0_cap_gpu_seconds') != 10622:
+    if c.profile.get('proposed_new_wall_seconds') != 3120 or c.profile.get('total_c0_cap_gpu_seconds') != 10622:
         raise ValueError('COMPLETION_BUDGET_PROFILE_CHANGED')
+    from context_policy import read as context_read
+    proof=json.loads(context_read(c.profile['current_coverage_path'],c.profile['current_coverage_sha256']))
+    if proof.get('model_binding_sha256')!=c.profile['model_binding_sha256']:raise ValueError('COVERAGE_MODEL_BINDING_CHANGED')
 
 
 def paused(c, exchange):
     guard(c)
     status = exchange.read('status')
     science = exchange.read('science')
-    if (status.get('state') != 'IDLE_EXPIRED' or status.get('slurm_job_id') != '61249308'
-            or exchange.read('worker-claim').get('slurm_job_id') != '61249308'
+    if (status.get('state') != 'STOPPED' or status.get('slurm_job_id') != '61287348'
+            or exchange.read('worker-claim').get('slurm_job_id') != '61287348'
             or science.get('state') != 'NEEDS_RETRY' or science.get('grounding_imported') is not True
             or science.get('native_executed') is not False or science.get('community_executed') is not False
             or exchange.read('control').get('stop_requested') is not False):

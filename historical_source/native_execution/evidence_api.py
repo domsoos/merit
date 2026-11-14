@@ -22,7 +22,7 @@ def load_api(root):
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         modules[name]=module
     r,p,q=[modules[n] for n in PINS]
-    coverage_path=Path(root)/'coverage_assessment.py'
+    coverage_path=Path(root)/'coverage_assessment_original_v39.py'
     coverage_sha='cab0563426233e332f5a04289bfe68bfe93bf0e5e4b3bdee8b244039e02d73a9'
     if coverage_path.is_symlink() or hashlib.sha256(coverage_path.read_bytes()).hexdigest()!=coverage_sha:
         raise ValueError('PINNED_COVERAGE_SOURCE_CHANGED')
@@ -30,7 +30,8 @@ def load_api(root):
     check=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='check')
     scope=dict(re=__import__('re'),ModelOutputIssue=ValueError)
     exec(compile(ast.Module(body=[check],type_ignores=[]),str(coverage_path),'exec'),scope)
-    coverage_check=scope['check']
+    from context_policy import checker
+    coverage_check=checker(root)
     def validate(job,value):
         papers={int(p['work_id']):p for p in job['papers']}
         if value.get('schema')!=r.SCHEMA_VERSION or q.compact(value.get('claim'))!=q.compact(job['claim']):
