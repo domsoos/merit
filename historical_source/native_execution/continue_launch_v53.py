@@ -15,7 +15,7 @@ if __name__=='__main__':
     if a.profile.is_symlink() or hashlib.sha256(a.profile.read_bytes()).hexdigest()!=a.profile_sha:
         raise ValueError('CPU_PROFILE_HASH_CHANGED')
     required={'continue_context_v53.py','continue_state_v53.py','continue_launch_v53.py','continue_account_v53.py',
-        'preflight_continue_v53.py','native_preflight_v53.py','build_continue_v53.py','legacy_pack_v53.py','evidence_api.py','parallel_review.py','completion_policy.py','context_policy.py'}
+        'preflight_continue_v53.py','native_preflight_v53.py','build_continue_v53.py','legacy_pack_v53.py','evidence_api.py','parallel_review.py','completion_policy.py','context_policy.py','transition_control.py'}
     if set(profile['launcher_source_sha256'])!=required:raise ValueError('EXACT_LAUNCH_SOURCE_CLOSURE_REQUIRED')
     for name,pin in profile['launcher_source_sha256'].items():
         path=Path(__file__).resolve().parent/name;mode=path.lstat()
@@ -45,7 +45,7 @@ def bind(c,nonce):
             relay.scratch.write('allocation-binding',dict(slurm_job_id=job,allocation=info))
             journal=dict(schema='merit-c0-binding-v53',run_id=c.profile['run_id'],allocation=info,
                 profile_sha256=c.profile_sha,separate_hold=hold,old_hold_unchanged=True)
-            write(c,c.folder/'c0-binding-v56.json',journal)
+            write(c,c.folder/'c0-binding-v57.json',journal)
             dispatch=read(c,c.folder/'dispatch.json');dispatch.update(state='SLURM_JOB_ASSIGNED',
                 slurm_job_id=job,allocation_qos=info['QOS'],interactive_bound_at=time.time())
             write(c,c.folder/'dispatch.json',dispatch)
@@ -78,7 +78,7 @@ def start(c):
     core=str(Path(environment['PSCRATCH'])/'merit/envs/core/bin/python')
     command=['salloc','--exclude=nid200305','--account=m5216_g','--qos=shared_interactive',
         '--nodes=1','--ntasks=1','--cpus-per-task=64','--gpus=2','--constraint=gpu&hbm80g',
-        '--time=00:52:00','--immediate=360','--job-name='+plan['job_name'],core,str(Path(__file__).resolve()),
+        '--time=00:48:00','--immediate=360','--job-name='+plan['job_name'],core,str(Path(__file__).resolve()),
         'inside','--profile',str(c.profile_path),'--profile-sha',c.profile_sha,'--nonce',plan['nonce']]
     process=subprocess.Popen(command,env=environment)
     def record_exit(code,**fields):
