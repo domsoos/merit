@@ -49,11 +49,11 @@ def context(path,expected):
     question=api.Exchange(folder/'warm-v28').read('request-000001')['text']
     if sha(question.encode())!=profile['question_sha256']:raise ValueError('WEBSITE_QUESTION_CHANGED')
     read_import(profile['legacy_root'],profile['legacy_descriptor_sha256'],question,runtime)
-    parent=Path(os.environ['PSCRATCH'])/'merit/runs'/('warm-relay-c0-v57-'+RID)
+    parent=Path(os.environ['PSCRATCH'])/'merit/runs'/('warm-relay-c0-v58-'+RID)
     return types.SimpleNamespace(profile=profile,profile_path=path,profile_sha=expected,c=c,api=api,R=relay,S=supervisor,
         repo=repo,runtime=runtime,folder=folder,parent=parent,control=parent/'control',current=folder/'warm-v28',
-        fresh=folder/'warm-v28.prepared-c0-v57',archive=folder/'warm-v28.saved-61293510',
-        plan=folder/'c0-continuation-v57.json',hold=folder/'c0-native-hold-v57.json',
+        fresh=folder/'warm-v28.prepared-c0-v58',archive=folder/'warm-v28.saved-61295597',
+        plan=folder/'c0-continuation-v58.json',hold=folder/'c0-native-reuse-hold-v58.json',
         quota=c.B.ROOT/'.warm-v28-quota/reservations.json')
 
 

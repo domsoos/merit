@@ -31,23 +31,23 @@ def prepare(c):
             profile_sha256=c.profile_sha,old_hold_sha256=quota_sha,old_cfs_sha256=fingerprint(c,original),
             old_dispatch_sha256=sha(c.api._read_file(c.folder/'dispatch.json')),
             workspace_sha256=sha(workspace),wall_seconds=2880,gpus=2,new_hold_gpu_seconds=5760,
-            job_name='merit-c0-v57-'+RID[:8]+'-'+nonce,created_at=time.time(),automatic_restart=False)
+            job_name='merit-c0-v58-'+RID[:8]+'-'+nonce,created_at=time.time(),automatic_restart=False)
         write(c,c.plan,plan)
     print('C0_FRESH_EXCHANGE_AND_RELAY=PASS; OLD_HOLD_UNCHANGED; NEW_HOLD_NOT_AUTHORIZED; NEW_ALLOCATIONS=0')
     return plan
 
 
 def authorize(c,confirmation):
-    if confirmation!='I_RESUME_WITHIN_C0_10622_GPU_SECONDS':raise ValueError('EXPLICIT_NEW_BUDGET_AUTHORIZATION_REQUIRED')
+    if confirmation!='I_AUTHORIZE_TOTAL_C0_14686_GPU_SECONDS':raise ValueError('EXPLICIT_NEW_BUDGET_AUTHORIZATION_REQUIRED')
     with lock(c):
         guard(c)
         plan,_=prepared(c)
         if plan['state']!='PREPARED' or c.hold.exists() or c.hold.is_symlink():raise ValueError('NEW_HOLD_ALREADY_EXISTS_OR_ATTEMPT_USED')
         hold=dict(schema='merit-separate-c0-hold-v53',state='HELD',owner_id='domsoos',run_id=RID,
             reserved_gpu_seconds=5760,gpus=2,wall_seconds=2880,nonce=plan['nonce'],
-            profile_sha256=c.profile_sha,original_hold_unchanged=True,total_c0_cap_gpu_seconds=10622,prior_c0_gpu_seconds=4818,additional_gpu_seconds=0,authorized_at=time.time())
+            profile_sha256=c.profile_sha,original_hold_unchanged=True,total_c0_cap_gpu_seconds=14686,prior_c0_gpu_seconds=8926,additional_gpu_seconds=4064,authorized_at=time.time())
         write(c,c.hold,hold)
-    print('C0_EXISTING_BUDGET_RESERVED=5760; PRIOR_C0_SPEND=4818; TOTAL_C0_CAP=10622; ADDITIONAL_AUTHORIZATION=0; ORIGINAL_14400_HOLD_UNCHANGED; NEW_ALLOCATIONS=0')
+    print('C0_SELECTIVE_NATIVE_HOLD=5760; PRIOR_C0_SPEND=8926; TOTAL_C0_CAP=14686; ADDITIONAL_AUTHORIZATION=4064; ORIGINAL_14400_HOLD_UNCHANGED; NEW_ALLOCATIONS=0')
 
 
 def held(c,plan):
@@ -64,7 +64,7 @@ def reserve(c):
         plan,relay=prepared(c);guard(c);held(c,plan);accounting(c.c)
         if plan['state']!='PREPARED':raise ValueError('NO_AUTOMATIC_RESTART_OR_SECOND_ALLOCATION')
         old=c.api.Exchange(c.current)
-        archived=c.folder/'dispatch.saved-61293510.json'
+        archived=c.folder/'dispatch.saved-61295597.json'
         if archived.exists() or archived.is_symlink():raise ValueError('OLD_DISPATCH_ARCHIVE_ALREADY_EXISTS')
         with c.R.bounded_lock(c.api,old):
             if fingerprint(c,old)!=plan['old_cfs_sha256'] or sha(c.api._read_file(c.folder/'dispatch.json'))!=plan['old_dispatch_sha256']:
@@ -75,10 +75,10 @@ def reserve(c):
         relay=c.R.Relay(c.api,c.api.Exchange(c.current),c.api.Exchange(c.control));relay.cycle()
         dispatch=read(c,c.folder/'dispatch.json')
         write(c,archived,dispatch)
-        dispatch.update(state='INTERACTIVE_PREPARED',slurm_job_id=None,previous_slurm_job_id='61293510',
-            science_manifest_sha256=c.profile['runtime_manifest_sha256'],worker_runtime='warm-c0-native-v57',
-            reserved_gpu_seconds=5760,separate_budget_hold='c0-native-hold-v57.json',
-            interactive_binding_record='c0-binding-v57.json')
+        dispatch.update(state='INTERACTIVE_PREPARED',slurm_job_id=None,previous_slurm_job_id='61295597',
+            science_manifest_sha256=c.profile['runtime_manifest_sha256'],worker_runtime='warm-c0-native-v58',
+            reserved_gpu_seconds=5760,separate_budget_hold='c0-native-reuse-hold-v58.json',
+            interactive_binding_record='c0-binding-v58.json')
         write(c,c.folder/'dispatch.json',dispatch)
         plan.update(state='ALLOCATION_REQUEST_RESERVED',requested_at=time.time())
         write(c,c.plan,plan)

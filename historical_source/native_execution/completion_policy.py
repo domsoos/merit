@@ -1,3 +1,4 @@
+from pathlib import Path
 """Exact previous spend, visible research progress and bounded accounting settlement."""
 import json
 import re
@@ -6,17 +7,19 @@ from continue_context_v53 import read, old_hold, sha, lock, write
 
 
 def previous(c):
-    from transition_control import audit
+    from native_control_v58 import audit
     return audit(c)
+
 
 
 
 def guard(c):
     _, hashes = previous(c)
-    if c.profile.get('prior_c0_gpu_seconds') != 4818 or c.profile.get('parent_hold_sha256') != hashes:
+    if c.profile.get('prior_c0_gpu_seconds') != 8926 or c.profile.get('parent_hold_sha256') != hashes:
         raise ValueError('PARENT_C0_ACCOUNTING_CHANGED')
-    if c.profile.get('proposed_new_wall_seconds') != 2880 or c.profile.get('total_c0_cap_gpu_seconds') != 10622:
+    if c.profile.get('proposed_new_wall_seconds') != 2880 or c.profile.get('total_c0_cap_gpu_seconds') != 14686:
         raise ValueError('COMPLETION_BUDGET_PROFILE_CHANGED')
+    if sha(c.api._read_file(Path(c.profile['native_reuse_path'])))!=c.profile['native_reuse_sha256']:raise ValueError('NATIVE_REUSE_DESCRIPTOR_CHANGED')
     from context_policy import read as context_read
     proof=json.loads(context_read(c.profile['current_coverage_path'],c.profile['current_coverage_sha256']))
     if proof.get('model_binding_sha256')!=c.profile['model_binding_sha256']:raise ValueError('COVERAGE_MODEL_BINDING_CHANGED')
@@ -24,8 +27,9 @@ def guard(c):
 
 def paused(c,exchange):
     guard(c)
-    from transition_control import failed
-    return failed(c,exchange)
+    from native_control_v58 import paused as check
+    return check(c,exchange)
+
 
 
 
@@ -44,6 +48,7 @@ class ObservedRelay:
             native_complete=science.get('all_four_native_outputs') is True,
             community_complete=science.get('community_executed') is True,
             recorded_reply=science.get('community_reply_source') == 'RECORDED_C0_SYNTHESIS')
+        progress.update(native_completed=science.get('native_completed'),sakana_stage=enum(science.get('sakana_stage')),sakana_completed_calls=science.get('sakana_completed_calls'))
         encoded = json.dumps(progress, sort_keys=True)
         if encoded != self.last or time.monotonic() - self.at >= 30:
             print('C0_PROGRESS=' + encoded, flush=True)

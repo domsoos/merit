@@ -28,7 +28,7 @@ def reconcile(c):
         write(c,c.hold,hold)
         plan.update(slurm_job_id=job,allocation_terminal_verified=True,new_spent_gpu_seconds=spent);write(c,c.plan,plan)
         if old_hold(c)!=plan['old_hold_sha256']:raise ValueError('ORIGINAL_HOLD_CHANGED')
-    print('NEW_HOLD_ACCOUNTED; GPU_SECONDS='+str(spent)+'; ATTEMPT_CAP=5760; PRIOR_C0_SPEND=4818; TOTAL_C0_CAP=10622; ORIGINAL_HOLD_UNCHANGED')
+    print('NEW_HOLD_ACCOUNTED; GPU_SECONDS='+str(spent)+'; ATTEMPT_CAP=5760; PRIOR_C0_SPEND=8926; TOTAL_C0_CAP=14686; ORIGINAL_HOLD_UNCHANGED')
 
 
 def terminal(c,job,name):

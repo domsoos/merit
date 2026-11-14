@@ -15,7 +15,7 @@ if __name__=='__main__':
     if a.profile.is_symlink() or hashlib.sha256(a.profile.read_bytes()).hexdigest()!=a.profile_sha:
         raise ValueError('CPU_PROFILE_HASH_CHANGED')
     required={'continue_context_v53.py','continue_state_v53.py','continue_launch_v53.py','continue_account_v53.py',
-        'preflight_continue_v53.py','native_preflight_v53.py','build_continue_v53.py','legacy_pack_v53.py','evidence_api.py','parallel_review.py','completion_policy.py','context_policy.py','transition_control.py'}
+        'preflight_continue_v53.py','native_preflight_v53.py','build_continue_v53.py','legacy_pack_v53.py','evidence_api.py','parallel_review.py','completion_policy.py','context_policy.py','transition_control.py','native_control_v58.py'}
     if set(profile['launcher_source_sha256'])!=required:raise ValueError('EXACT_LAUNCH_SOURCE_CLOSURE_REQUIRED')
     for name,pin in profile['launcher_source_sha256'].items():
         path=Path(__file__).resolve().parent/name;mode=path.lstat()
@@ -45,7 +45,7 @@ def bind(c,nonce):
             relay.scratch.write('allocation-binding',dict(slurm_job_id=job,allocation=info))
             journal=dict(schema='merit-c0-binding-v53',run_id=c.profile['run_id'],allocation=info,
                 profile_sha256=c.profile_sha,separate_hold=hold,old_hold_unchanged=True)
-            write(c,c.folder/'c0-binding-v57.json',journal)
+            write(c,c.folder/'c0-binding-v58.json',journal)
             dispatch=read(c,c.folder/'dispatch.json');dispatch.update(state='SLURM_JOB_ASSIGNED',
                 slurm_job_id=job,allocation_qos=info['QOS'],interactive_bound_at=time.time())
             write(c,c.folder/'dispatch.json',dispatch)
@@ -62,6 +62,7 @@ def worker_command(c,info):
         MERIT_LEGACY_IMPORT_V53=c.profile['legacy_root'],MERIT_LEGACY_IMPORT_SHA256=c.profile['legacy_descriptor_sha256'],
         MERIT_VLLM_MAX_NUM_SEQS='4',MERIT_EVIDENCE_CONCURRENCY='4')
     environment.update(MERIT_CURRENT_COVERAGE_V56=c.profile['current_coverage_path'],MERIT_CURRENT_COVERAGE_SHA_V56=c.profile['current_coverage_sha256'],MERIT_CONTEXT_MODEL_BINDING_V56=c.profile['model_binding_sha256'])
+    environment.update(MERIT_NATIVE_REUSE_V58=c.profile['native_reuse_path'],MERIT_NATIVE_REUSE_SHA_V58=c.profile['native_reuse_sha256'],MERIT_SAKANA_CHECKPOINT_V58=c.profile['sakana_checkpoint_root'])
     job=info['JobId']
     command=['srun','--exact','-N','1','-n','1','-c','40','--mem=96G','--gpus-per-task=2','--cpu-bind=cores',
         '--chdir='+str(c.control),'--output='+str(c.parent/'worker-stdout.log'),'--error='+str(c.parent/'worker-stderr.log'),
