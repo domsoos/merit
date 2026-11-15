@@ -7,8 +7,9 @@ from continue_context_v53 import read, old_hold, sha, lock, write
 
 
 def previous(c):
-    from control_timeout_v59 import audit
+    from control_resume_v60 import audit
     return audit(c)
+
 
 
 
@@ -16,11 +17,16 @@ def previous(c):
 
 def guard(c):
     _, hashes = previous(c)
-    if c.profile.get('prior_c0_gpu_seconds') != 9966 or c.profile.get('parent_hold_sha256') != hashes:
+    if c.profile.get('prior_c0_gpu_seconds') != 11712 or c.profile.get('parent_hold_sha256') != hashes:
         raise ValueError('PARENT_C0_ACCOUNTING_CHANGED')
-    if c.profile.get('proposed_new_wall_seconds') != 2340 or c.profile.get('total_c0_cap_gpu_seconds') != 14686:
+    if c.profile.get('proposed_new_wall_seconds') != 5400 or c.profile.get('total_c0_cap_gpu_seconds') != 22512:
         raise ValueError('COMPLETION_BUDGET_PROFILE_CHANGED')
     if sha(c.api._read_file(Path(c.profile['native_reuse_path'])))!=c.profile['native_reuse_sha256']:raise ValueError('NATIVE_REUSE_DESCRIPTOR_CHANGED')
+    raw=c.api._read_file(Path(c.profile['prefix_path']))
+    if sha(raw)!=c.profile['prefix_sha256']:raise ValueError('PREFIX_DESCRIPTOR_CHANGED')
+    prefix=json.loads(raw)
+    for name,pin in prefix['sha256'].items():
+        if Path(name).name!=name or sha(c.api._read_file(Path(prefix['source'])/name))!=pin:raise ValueError('PREFIX_SOURCE_CHANGED')
     from context_policy import read as context_read
     proof=json.loads(context_read(c.profile['current_coverage_path'],c.profile['current_coverage_sha256']))
     if proof.get('model_binding_sha256')!=c.profile['model_binding_sha256']:raise ValueError('COVERAGE_MODEL_BINDING_CHANGED')
@@ -28,8 +34,9 @@ def guard(c):
 
 def paused(c,exchange):
     guard(c)
-    from control_timeout_v59 import paused as check
+    from control_resume_v60 import paused as check
     return check(c,exchange)
+
 
 
 
