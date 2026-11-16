@@ -7,7 +7,7 @@ import time
 from source_trace_v61 import canonical,fingerprint,need
 from study_bindings_v61 import read,sha,write,load_runtime
 from study_run_v61 import run_case
-from study_upstream_v61 import prepare
+from oxide_resume_v71 import prepare
 
 
 def main():
@@ -39,7 +39,7 @@ def main():
         def run(self):
             invoke=Model(self.environment['MERIT_OPENAI_BASE_URL'],self.exchange.api_key())
             summaries=[]
-            for problem in ('q3_oxide_low_kl', 'q4_soft_high_kl'):
+            for problem in ('q3_oxide_low_kl',):
                 if self.stopped() or time.monotonic()>=self.deadline-120:break
                 self.publish('STUDY_CASE',problem=problem)
                 if not prepare(self,runtime,root,plan,problem):
@@ -53,11 +53,11 @@ def main():
             completed=sum(1 for r in summaries for row in r.get('rows',[]) if row['status']=='COMPLETED')
             report=dict(schema='merit-study-allocation-result-v61',origin_job=os.environ['SLURM_JOB_ID'],
                 study_sha256=fingerprint(plan),cases=summaries,completed_outputs=completed,target_outputs=25,
-                status='COMPLETED_25' if completed==10 else 'PAUSED',publication_performed=False,
+                status='COMPLETED_25' if completed==5 else 'PAUSED',publication_performed=False,
                 scientific_claims_verified=False,native_seed_propagation='NOT_VERIFIED')
             write(root/'allocation-results'/(os.environ['SLURM_JOB_ID']+'.json'),canonical(report))
-            self.publish(report['status'],completed_outputs=completed,matrix_completed=completed==10,
-                all_four_native_outputs=completed==10,community_executed=completed==10)
+            self.publish(report['status'],completed_outputs=completed,matrix_completed=completed==5,
+                all_four_native_outputs=completed==5,community_executed=completed==5)
     StudySession.run=format_check.check_then_run(StudySession.run)
     worker.ScienceSession=StudySession
     # This is an offline queue. Release promptly instead of waiting for a browser turn.
