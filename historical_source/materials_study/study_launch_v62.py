@@ -25,12 +25,12 @@ from study_budget_v62 import context,lock,save,authorize,reserve,settle
 
 
 def binding(profile,c,root,nonce):
-    value=json.loads(read(root/'study-budget-v62.json'));row=next(r for r in value['attempts'] if r['nonce']==nonce)
+    value=json.loads(read(root/'study-budget-v67-A.json'));row=next(r for r in value['attempts'] if r['nonce']==nonce)
     job=os.environ.get('SLURM_JOB_ID','');need(job.isdecimal() and row['state']=='REQUESTED','EXPECTED_STUDY_ALLOCATION_REQUIRED')
     c.c.JOB_NAME=row['job_name'];c.c.local_path=lambda:Path(row['control']);c.c.B.protocol=lambda:c.api
     info=c.c.allocation_info(job);need(info['NodeList']!='nid200305','EXCLUDED_NODE_ASSIGNED')
     if 'SLURM_STEP_ID' in os.environ:raise ValueError('SALLOC_COMMAND_MUST_CREATE_ITS_OWN_STEP')
-    row.update(state='BOUND',slurm_job_id=job,allocation=info);save(c,root/'study-budget-v62.json',value)
+    row.update(state='BOUND',slurm_job_id=job,allocation=info);save(c,root/'study-budget-v67-A.json',value)
     return row
 
 
@@ -59,8 +59,8 @@ def start(profile,c,root,profile_path,expected):
         try:
             process=subprocess.Popen(command,env=env)
             def record_exit(code,**fields):
-                value=json.loads(read(root/'study-budget-v62.json'));current=next(r for r in value['attempts'] if r['nonce']==row['nonce'])
-                current.update(exit_code=code,ended_at=time.time(),**fields);save(c,root/'study-budget-v62.json',value)
+                value=json.loads(read(root/'study-budget-v67-A.json'));current=next(r for r in value['attempts'] if r['nonce']==row['nonce'])
+                current.update(exit_code=code,ended_at=time.time(),**fields);save(c,root/'study-budget-v67-A.json',value)
             code=c.S.monitor(process,ObservedExchange(c,row['control']),record_exit=record_exit,
                 report=lambda **fields:print('STUDY_SUPERVISOR='+json.dumps(fields,sort_keys=True),flush=True))
             if code:raise SystemExit(code)
@@ -97,5 +97,5 @@ if __name__=='__main__':
     elif a.mode=='check':print('STUDY_SOURCE_AND_17_JOB_ACCOUNTING=PASS; NEW_ALLOCATIONS=0')
     elif a.mode=='start':start(profile,c,root,a.profile,a.profile_sha)
     elif a.mode=='account':
-        with lock(root):settle(profile,c,root,a.nonce or json.loads(read(root/'study-budget-v62.json'))['attempts'][-1]['nonce'])
+        with lock(root):settle(profile,c,root,a.nonce or json.loads(read(root/'study-budget-v67-A.json'))['attempts'][-1]['nonce'])
     else:inside(profile,c,root,binding(profile,c,root,a.nonce),a.profile,a.profile_sha)
