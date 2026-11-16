@@ -63,7 +63,7 @@ def main():
     # This is an offline queue. Release promptly instead of waiting for a browser turn.
     worker.converse=lambda *args,**kwargs:'IDLE_EXPIRED'
     sys.argv=[str(runtime_root/'worker/workspace_warm_grounding_v29.py'),'--control',control,'--port',port,'--science-root',str(runtime_root)]
-    from citation_retry_v63 import install
+    from recovery_v66 import install
     install(runtime)
     worker.main()
 
