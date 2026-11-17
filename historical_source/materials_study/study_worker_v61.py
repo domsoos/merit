@@ -44,6 +44,7 @@ def main():
                 self.publish('STUDY_CASE',problem=problem)
                 if not prepare(self,runtime,root,plan,problem):
                     summaries.append(dict(problem=problem,status='UPSTREAM_PAUSED'));continue
+                self.publish('STUDY_COMMUNITY_RUNNING',problem=problem)
                 rows=run_case(runtime,root,plan,problem,invoke,self.token_count,self.context_limit,self.deadline-120,
                     stopped=self.stopped,max_in_flight=4)
                 complete=len(rows)==5 and all(r['status']=='COMPLETED' for r in rows)

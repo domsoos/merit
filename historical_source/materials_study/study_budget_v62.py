@@ -10,7 +10,7 @@ import time
 from source_trace_v61 import canonical,need
 from study_bindings_v61 import read,sha
 
-CAP=28800
+CAP=14400
 
 
 def context(path,expected):
@@ -51,22 +51,22 @@ def save(c,path,value):c.api._atomic(path,canonical(value))
 
 
 def identity(profile,expected):
-    return dict(schema='merit-study-budget-v62',profile_sha256=profile['budget_parent_profile_sha256'],study_sha256=profile['study_sha256'],
-        total_cap_gpu_seconds=CAP,gpus=2,max_wall_seconds_per_allocation=7200,automatic_reallocation=False)
+    return dict(schema='merit-study-budget-v62',profile_sha256=expected,study_sha256=profile['study_sha256'],
+        total_cap_gpu_seconds=CAP,gpus=2,max_wall_seconds_per_allocation=7200,automatic_reallocation=False,allocation_limit=1,parent_lane_a_ledger_sha256=profile['approved_extension']['parent_ledger_sha256'])
 
 
 def authorize(profile,c,root,expected,confirmation):
-    need(confirmation=='I_AUTHORIZE_V67_A_28800_GPU_SECONDS','EXPLICIT_STUDY_BUDGET_APPROVAL_REQUIRED')
-    path=root/'study-budget-v67-A.json';base=identity(profile,expected)
+    need(confirmation=='I_AUTHORIZE_V87_A_EXTENSION_14400_GPU_SECONDS','EXPLICIT_STUDY_BUDGET_APPROVAL_REQUIRED')
+    path=root/'study-budget-v87-A-extension.json';base=identity(profile,expected)
     with lock(root):
         if path.exists():
             budget=json.loads(read(path));need(all(budget.get(k)==v for k,v in base.items()),'IMMUTABLE_STUDY_BUDGET_CHANGED')
         else:save(c,path,dict(base,attempts=[],authorized_at=time.time()))
-    print('SEPARATE_STUDY_CAP_AUTHORIZED=28800; C0_BUDGET_UNCHANGED; NEW_ALLOCATIONS=0')
+    print('SEPARATE_STUDY_CAP_AUTHORIZED=14400; C0_BUDGET_UNCHANGED; NEW_ALLOCATIONS=0')
 
 
 def budget(profile,root,expected):
-    value=json.loads(read(root/'study-budget-v67-A.json'));base=identity(profile,expected)
+    value=json.loads(read(root/'study-budget-v87-A-extension.json'));base=identity(profile,expected)
     need(all(value.get(k)==v for k,v in base.items()),'EXACT_AUTHORIZED_STUDY_HOLD_REQUIRED')
     need(all(row.get('state')=='ACCOUNTED' for row in value['attempts']),'PREVIOUS_STUDY_ALLOCATION_UNSETTLED')
     spent=sum(row['spent_gpu_seconds'] for row in value['attempts']);need(0<=spent<=CAP,'STUDY_CAP_EXCEEDED')
@@ -74,31 +74,31 @@ def budget(profile,root,expected):
 
 
 def reserve(profile,c,root,expected):
-    need(profile.get('budget_parent_profile_sha256')=='df9e0290706ddda4ff988caefeb1c071029a5355225076d3ee4cc5e283df71f8','EXACT_PARENT_BUDGET_REQUIRED')
-    value,spent=budget(profile,root,expected);wall=min(7200,((CAP-spent)//120)*60)
+    value,spent=budget(profile,root,expected)
+    need(not value['attempts'],'SINGLE_APPROVED_EXTENSION_ALLOCATION_ONLY')
+    wall=min(7200,((CAP-spent)//120)*60)
     need(wall>=900,'INSUFFICIENT_STUDY_BUDGET_FOR_ANOTHER_START')
     nonce=secrets.token_hex(8);folder=root/'allocations'/nonce;folder.mkdir(mode=0o700,parents=True,exist_ok=False)
     control=folder/'control'
     c.api.Exchange.create(control,run_id=secrets.token_hex(16),owner=c.c.B.OWNER,
         model=profile['model'],wall_seconds=wall,idle_seconds=1,max_turns=1)
-    row=dict(state='REQUESTED',nonce=nonce,job_name='merit-study-v67-A-'+profile['study_sha256'][:8]+'-'+nonce,
+    row=dict(state='REQUESTED',nonce=nonce,job_name='merit-oxide-ext-v87-'+profile['study_sha256'][:8]+'-'+nonce,
         wall_seconds=wall,reserved_gpu_seconds=2*wall,requested_at=time.time(),control=str(control),folder=str(folder))
-    row.update(execution_profile_sha256=expected,budget_authorization_profile_sha256=profile['budget_parent_profile_sha256'])
-    value['attempts'].append(row);save(c,root/'study-budget-v67-A.json',value)
+    value['attempts'].append(row);save(c,root/'study-budget-v87-A-extension.json',value)
     return row
 
 
 def settle(profile,c,root,nonce):
     from continue_account_v53 import discover,terminal
     for attempt in range(8):
-        value=json.loads(read(root/'study-budget-v67-A.json'));row=next(r for r in value['attempts'] if r['nonce']==nonce)
+        value=json.loads(read(root/'study-budget-v87-A-extension.json'));row=next(r for r in value['attempts'] if r['nonce']==nonce)
         try:
             job=row.get('slurm_job_id') or discover(c,row);record=terminal(c,job,row['job_name'])
             spent=2*int(record['ElapsedRaw']);need(spent<=row['reserved_gpu_seconds'],'STUDY_ATTEMPT_EXCEEDED_RESERVATION')
             row.update(state='ACCOUNTED',slurm_job_id=job,spent_gpu_seconds=spent,terminal_allocation=record)
             total=sum(r['spent_gpu_seconds'] for r in value['attempts']);need(total<=CAP,'STUDY_CAP_EXCEEDED')
-            save(c,root/'study-budget-v67-A.json',value)
-            print('STUDY_ALLOCATION_ACCOUNTED; GPU_SECONDS='+str(spent)+'; TOTAL='+str(total)+'; CAP=28800')
+            save(c,root/'study-budget-v87-A-extension.json',value)
+            print('STUDY_ALLOCATION_ACCOUNTED; GPU_SECONDS='+str(spent)+'; TOTAL='+str(total)+'; CAP=14400')
             return
         except ValueError as error:
             if attempt==7 or not str(error).startswith(('WAIT_FOR_TERMINAL_ACCOUNTING:','PRIOR_ALLOCATION_NOT_CONFIRMED_RELEASED:')):raise
