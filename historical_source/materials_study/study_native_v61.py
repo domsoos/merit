@@ -27,7 +27,7 @@ def plans(driver,runtime,budget):
             expected='cosci.py' if system=='cosci' else 'sakana_runner.py'
             indexes=[i for i,value in enumerate(command) if Path(value).name==expected]
             need(len(indexes)==1,'EXACT_NATIVE_RUNNER_REQUIRED')
-            command[indexes[0]]=str(Path(__file__).with_name('cosci_runner_v62.py')) if system=='cosci' else str(runtime/'sakana_checkpoint_v58.py')
+            command[indexes[0]]=str(Path(__file__).with_name('cosci_runner_v62.py')) if system=='cosci' else str(Path(__file__).with_name('sakana_checkpoint_v85.py'))
             if system=='cosci':
                 binary=str(Path(__file__).with_name('cosci-native-v62'))
                 if '--cosci-bin' in command:command[command.index('--cosci-bin')+1]=binary
