@@ -51,7 +51,7 @@ def save(c,path,value):c.api._atomic(path,canonical(value))
 
 
 def identity(profile,expected):
-    return dict(schema='merit-study-budget-v62',profile_sha256=expected,study_sha256=profile['study_sha256'],
+    return dict(schema='merit-study-budget-v62',profile_sha256=profile['budget_parent_profile_sha256'],study_sha256=profile['study_sha256'],
         total_cap_gpu_seconds=CAP,gpus=2,max_wall_seconds_per_allocation=7200,automatic_reallocation=False)
 
 
@@ -74,6 +74,7 @@ def budget(profile,root,expected):
 
 
 def reserve(profile,c,root,expected):
+    need(profile.get('budget_parent_profile_sha256')=='df9e0290706ddda4ff988caefeb1c071029a5355225076d3ee4cc5e283df71f8','EXACT_PARENT_BUDGET_REQUIRED')
     value,spent=budget(profile,root,expected);wall=min(7200,((CAP-spent)//120)*60)
     need(wall>=900,'INSUFFICIENT_STUDY_BUDGET_FOR_ANOTHER_START')
     nonce=secrets.token_hex(8);folder=root/'allocations'/nonce;folder.mkdir(mode=0o700,parents=True,exist_ok=False)
@@ -82,6 +83,7 @@ def reserve(profile,c,root,expected):
         model=profile['model'],wall_seconds=wall,idle_seconds=1,max_turns=1)
     row=dict(state='REQUESTED',nonce=nonce,job_name='merit-study-v67-A-'+profile['study_sha256'][:8]+'-'+nonce,
         wall_seconds=wall,reserved_gpu_seconds=2*wall,requested_at=time.time(),control=str(control),folder=str(folder))
+    row.update(execution_profile_sha256=expected,budget_authorization_profile_sha256=profile['budget_parent_profile_sha256'])
     value['attempts'].append(row);save(c,root/'study-budget-v67-A.json',value)
     return row
 
