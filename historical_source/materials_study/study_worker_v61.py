@@ -42,6 +42,7 @@ def main():
             for problem in ('q3_oxide_low_kl',):
                 if self.stopped() or time.monotonic()>=self.deadline-120:break
                 self.publish('STUDY_CASE',problem=problem)
+                if not (root/'cases'/problem/'case.json').is_file():raise ValueError('FROZEN_CASE_REQUIRED_NO_UPSTREAM_RERUN')
                 if not prepare(self,runtime,root,plan,problem):
                     summaries.append(dict(problem=problem,status='UPSTREAM_PAUSED'));continue
                 self.publish('STUDY_COMMUNITY_RUNNING',problem=problem)
