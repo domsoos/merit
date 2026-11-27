@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MERIT — Research conversation</title><link rel="stylesheet" href="/api/workspace/v1/live-v113/style.css">
+<script src="/api/workspace/v1/live-v113/ui.js" defer></script></head><body><main>
+<nav><a href="/workspace/">← MERIT workspace</a><span id="identity"></span></nav>
+<h1>Your research conversation</h1><p>Submit a new scientific question. Once the co-scientists finish, discuss their results with the coordinator.</p>
+<section><h2>Start a fresh investigation</h2><form id="research"><label for="question">Research question</label>
+<textarea id="question" maxlength="6000" rows="4" required></textarea>
+<label for="protocol">Community protocol</label><select id="protocol"><option>C0</option><option>C1</option><option>C2</option><option>C3</option><option selected>C4</option></select>
+<button id="start" type="submit">Start research</button></form><p>Full native investigations run in the background. You can leave this page and return to your saved session.</p></section>
+<section><h2>Your sessions</h2><div id="sessions"></div></section>
+<section><h2>Research progress</h2><p id="status" role="status">Connecting to your signed-in session…</p><pre id="progress"></pre>
+<details><summary>Retrieved literature and co-scientist proposals</summary><div id="results"></div></details></section>
+<section><h2>Talk with the coordinator</h2><div id="conversation" aria-live="off"></div><form id="chat">
+<label for="message">Follow-up question</label><textarea id="message" rows="3" maxlength="8000" disabled required></textarea>
+<button id="send" disabled>Send message</button></form><p id="chatstatus" role="status">Conversation opens after the co-scientist results are ready.</p></section>
+<section><h2>Leave feedback</h2><form id="feedback"><label for="helpful">Was this conversation helpful?</label>
+<select id="helpful"><option value="yes">Yes</option><option value="no">No</option><option value="unsure">Not sure yet</option></select>
+<label for="comment">What worked, or what should we improve?</label><textarea id="comment" rows="3" maxlength="4000"></textarea>
+<label><input type="checkbox" id="consent" required> Save this feedback with my conversation to help improve MERIT.</label>
+<button id="savefeedback" disabled>Save feedback</button></form><p id="feedbackstatus" role="status"></p></section>
+</main></body></html>
