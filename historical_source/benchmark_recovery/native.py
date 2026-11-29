@@ -131,6 +131,22 @@ def patch_robin(module):
                     METER.add(row,response=response)
     module.Telemetry.callback = callback
 
+def expansion_budget(client, prompt_tokens, native_cap):
+    if count(prompt_tokens) is None or prompt_tokens <= 0:
+        raise ValueError('LENGTH_RECOVERY_PROMPT_USAGE_UNKNOWN')
+    request = urllib.request.Request(client.base_url+'/models',
+        headers={'Authorization':'Bearer merit-local'})
+    with urllib.request.urlopen(request, timeout=min(client.timeout,30)) as response:
+        cards = json.loads(response.read().decode('utf-8')).get('data') or []
+    cards = [card for card in cards if card.get('id') == client.model]
+    if len(cards) != 1 or type(cards[0].get('max_model_len')) is not int:
+        raise ValueError('LENGTH_RECOVERY_CONTEXT_LIMIT_UNVERIFIED')
+    context = cards[0]['max_model_len']
+    cap = min(2*native_cap, context-int(prompt_tokens)-128)
+    if cap <= native_cap:
+        raise ValueError('LENGTH_RECOVERY_NO_CONTEXT_HEADROOM')
+    return cap, context
+
 def patch_sakana(module):
     module.extract_json = resilient(module.extract_json, 'sakana.extract_json')
     original_summary = module.usage_summary
@@ -141,10 +157,11 @@ def patch_sakana(module):
         return usage
     module.usage_summary = usage_summary
     def chat(self, *, stage, messages, temperature, max_tokens, node_id=None, _json_retry=0):
-        for retry in range(_json_retry, 2):
+        request_cap, context_limit = max_tokens, None
+        for retry in range(_json_retry, 3):
             self.call_index += 1
             payload = dict(model=self.model, messages=messages, temperature=temperature,
-                           max_tokens=max_tokens, seed=module.SEED+self.call_index)
+                           max_tokens=request_cap, seed=module.SEED+self.call_index)
             req = urllib.request.Request(self.base_url+'/chat/completions', data=json.dumps(payload).encode(),
                   headers={'Content-Type':'application/json','Authorization':'Bearer merit-local'}, method='POST')
             started = time.perf_counter()
@@ -171,7 +188,9 @@ def patch_sakana(module):
                        total_tokens=usage.get('total_tokens'), elapsed_seconds=elapsed,
                        finish_reason=choices[0].get('finish_reason') if choices else None,
                        reasoning_tokens=(usage.get('completion_tokens_details') or {}).get('reasoning_tokens'),
-                       recovery_retry_index=retry)
+                       recovery_retry_index=retry, native_max_tokens=max_tokens,
+                       requested_max_tokens=request_cap, verified_context_limit=context_limit,
+                       length_budget_recovery=request_cap != max_tokens)
             # Persist provider usage before checking choices, content, or generated JSON.
             accepted_row = dict(row, response_accepted=False)
             self.telemetry.append(accepted_row)
@@ -186,6 +205,9 @@ def patch_sakana(module):
                 accepted_row['response_accepted'] = True
                 return result
             except ValueError:
+                if retry == 1 and stage == 'expand' and not content and choices and choices[0].get('finish_reason') == 'length':
+                    request_cap, context_limit = expansion_budget(self, usage.get('prompt_tokens'), max_tokens)
+                    continue
                 if retry >= 1:
                     raise
         raise RuntimeError('SAKANA_RESPONSE_RETRY_EXHAUSTED')
@@ -334,8 +356,11 @@ def main():
             raise ValueError('ROBIN_WINNER_NOT_A_SAVED_CANDIDATE')
     save(output/'result.native.json', payload)
     payload['usage'] = dict(usage, **{k:receipt[k] for k in ('prompt_tokens','completion_tokens','total_tokens','llm_calls','token_counts_complete','unknown_usage_attempts')})
-    payload['metered_recovery'] = dict(policy=dict(revision='v120',response_retries=1 if args.system=='sakana' else 0,
-                                     native_search_and_token_caps_retained=True,scoring_only_repair=args.system=='robin'),
+    payload['metered_recovery'] = dict(policy=dict(revision='v125',response_retries=2 if args.system=='sakana' else 0,
+                                     native_search_retained=True,normal_token_caps_retained=True,
+                                     length_recovery='expand only: one additional retry, at most twice native cap, verified context minus prompt minus 128',
+                                     length_recovery_calls=sum(bool(r.get('length_budget_recovery')) for r in METER.rows),
+                                     scoring_only_repair=args.system=='robin'),
                                      receipt=str(output/'usage-summary.json'), receipt_sha256=sha(output/'usage-summary.json'))
     save(result, payload)
     print('METERED_NATIVE_COMPLETE', args.system, 'CALLS', receipt['llm_calls'], 'TOKENS', receipt['total_tokens'])

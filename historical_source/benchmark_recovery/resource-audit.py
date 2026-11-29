@@ -258,7 +258,7 @@ def main():
     write_csv(out/'resource-gaps.csv', [r for r in grid if not r['token_counts_complete'] or r['wall_seconds'] is None])
     write_csv(out/'cosci-unique-calls.csv', list(calls.values()))
     arrays = {'59881564'}
-    arrays.update(json.loads(Path('/global/u2/d/domsoos/merit/staging/rb-frozen-v122/config.json').read_text()).get('allocation_arrays', []))
+    arrays.update(json.loads(Path('/global/u2/d/domsoos/merit/staging/rb-sakana-v125/config.json').read_text()).get('allocation_arrays', []))
     for path in (m.DATA/'logs').glob('wave-*_*.out'):
         match = re.fullmatch(r'wave-(\d+)_\d+\.out', path.name)
         if match:
