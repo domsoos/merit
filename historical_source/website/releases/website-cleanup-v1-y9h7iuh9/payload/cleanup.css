@@ -1,0 +1,135 @@
+/* MERIT layout cleanup only. Component colors inherit the original production palette. */
+body{font-size:16px;line-height:1.5;}
+button,select,textarea,input{font:inherit}[hidden]{display:none!important}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #91c2bd;outline-offset:3px}
+.app-shell{grid-template-columns:280px minmax(0,1fr)}
+.sidebar{padding:27px 18px 18px;overflow:hidden;gap:0}
+.brand{margin:0 0 27px;padding:0 7px;gap:12px}
+.brand strong{font-size:24px;letter-spacing:.12em;font-weight:750;line-height:1}.brand small{display:none}
+.brand-symbol{border-radius:10px;width:38px;height:38px}
+.brand-orbit{font-family:Georgia,serif;font-size:31px;line-height:1}
+.new-research{display:flex;gap:9px;align-items:center;justify-content:center;padding:10px 12px;border-radius:8px;font-size:14px;font-weight:600;}
+.new-research:hover{}.new-research>span{font-size:20px;line-height:1;font-weight:400}
+.sidebar-spacer{display:none}.history-block{margin-top:25px;display:flex;flex-direction:column;flex:1;min-height:0}
+.pilot-drafts{display:flex;flex-direction:column;flex:1;min-height:0;border:0;padding:0}
+.pilot-drafts-head{display:flex;align-items:center;justify-content:space-between;padding:0 7px;margin-bottom:12px;gap:8px}
+.pilot-drafts-head strong{font-size:12px;font-weight:650;letter-spacing:.055em;text-transform:uppercase;}
+#reloadDrafts{border:0;padding:3px 0;font-size:12px;font-weight:500}
+#reloadDrafts:hover{}#reloadDrafts:disabled{opacity:.5;cursor:not-allowed}
+#completedExample{margin-bottom:13px}
+#completedExample button{display:grid!important;width:100%;text-align:left;gap:5px;border-radius:9px!important;padding:12px!important}
+#completedExample strong{font-size:14px!important;font-weight:650!important;letter-spacing:0!important;line-height:1.45}
+#completedExample span{font-size:12px!important;line-height:1.5}
+#recentDrafts{display:flex;flex-direction:column;flex-wrap:nowrap;gap:4px;flex:1;min-height:0;overflow-y:auto;font-size:13px;padding:0 2px 12px}
+#recentDrafts button{display:flex;flex-direction:column;align-items:start;gap:5px;padding:12px 10px;border:1px solid transparent;border-radius:8px;width:100%;text-align:left;font-weight:400;}
+#recentDrafts button:hover{}#recentDrafts button[aria-current="true"]{}
+#recentDrafts strong{font-size:14px;line-height:1.5;font-weight:550;overflow-wrap:anywhere}#recentDrafts span{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.side-footer{padding:14px 7px 0;margin-top:12px;font-size:11px;letter-spacing:.02em;line-height:1.7}.side-footer small{font-size:11px;letter-spacing:0}.side-status-dot{display:none}
+.topbar{position:sticky;top:0;z-index:30;height:65px;padding:0 40px;gap:16px}
+.topbar-left{display:flex;align-items:center;gap:22px;min-width:0}.breadcrumb{font-size:14px;white-space:nowrap}.topbar-right{gap:10px}.profile-name{font-size:13px;}
+.section-navigation{position:relative}.section-navigation>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;padding:7px 11px;border-radius:7px;font-size:13px;}
+.section-navigation>summary::-webkit-details-marker{display:none}.section-navigation>summary:after{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-3px}
+.section-navigation[open]>summary{}.section-navigation[open]>summary:after{transform:rotate(225deg);margin-top:3px}
+.section-popover{position:absolute;left:0;top:calc(100% + 9px);z-index:50;width:265px;padding:8px;border-radius:10px;}
+.section-menu{display:grid;gap:2px}.section-menu .nav-link{border-radius:6px;font-size:14px;font-weight:500;padding:9px 11px;gap:10px}
+.section-menu .nav-link>span{font-size:16px}.section-menu .nav-link.active,.section-menu .nav-link:hover{}
+.tool-menu{display:grid;margin-top:7px;padding-top:7px;gap:1px}.tool-menu a{padding:7px 12px;font-size:12px;border-radius:5px}.tool-menu a:hover{}
+.hero{border:0;padding:35px 40px 27px;overflow:visible}.hero-grid{display:block;max-width:1160px;margin:0 auto}
+.hero .eyebrow{display:flex;gap:9px;font-size:11px;font-weight:650;letter-spacing:.11em}.eyebrow-line{width:20px;}
+.hero h1{font-family:Georgia,'Times New Roman',serif;font-size:clamp(34px,3.8vw,47px);font-weight:400;letter-spacing:-.035em;line-height:1.1;margin:14px 0 13px;}
+.hero h1 em{font-weight:400}.hero p{max-width:640px;font-size:15px;line-height:1.7;margin:0}.hero-art{display:none}
+.content-width{max-width:1240px;margin:auto;padding:0 40px}
+.merit-partners{margin:0 0 22px;padding:0}.merit-partners-heading{font-size:10px;letter-spacing:.1em;margin-bottom:10px;gap:10px}.merit-partners-heading small{font-size:11px;font-weight:400}
+.merit-partner-grid{display:grid;grid-template-columns:1.05fr 1fr 1fr 1.2fr 1.1fr;gap:10px}
+.merit-partner{min-height:107px;padding:13px 11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:10px;transition:border-color .15s}
+.merit-partner:hover{transform:none;}
+.merit-partner-primary{align-items:flex-start;padding-left:17px;gap:6px;}
+.merit-partner-primary:hover{}.merit-partner-title{font-size:21px;letter-spacing:0}.merit-partner-meta{font-size:11px;line-height:1.6}
+.merit-partner-graphic{display:none}.merit-partner-genesis strong{font-size:15px;}.merit-partner-genesis small{font-size:11px;margin-top:5px}
+.merit-partner-logo{height:39px;width:78px;object-fit:contain;flex:none}.merit-partner-text{font-size:11px;line-height:1.5;text-align:center;font-weight:600;max-width:180px}
+.mit-wordmark{font-size:25px;font-weight:750;letter-spacing:-.04em;line-height:1.1}.merit-partner-mit strong{display:block;font-size:11px;text-align:center;line-height:1.5;font-weight:600}.merit-partner-mit small{display:block;font-size:10px;text-align:center;margin-top:3px}
+.pilot-access{border-radius:11px;padding:18px 21px;margin:0 0 4px;}
+.pilot-heading{align-items:center;gap:14px}.pilot-heading .eyebrow{display:none}.pilot-heading h2{font-size:17px;font-weight:600;margin:0 0 4px;}.pilot-heading p{font-size:14px;line-height:1.6;margin:0;max-width:700px}
+.pilot-state{font-size:12px;border-radius:6px;padding:6px 10px;white-space:nowrap;flex-shrink:0}
+.pilot-controls{gap:13px;margin:13px 0 0}.pilot-controls .primary-button{width:auto;font-size:13px;padding:9px 14px;border-radius:6px;margin:0;font-weight:600}
+.pilot-controls button{padding:8px 12px;border-radius:6px;font-size:13px;font-weight:600}
+#sessionNote{font-size:12px;}.pilot-warning{font-size:11px;margin:10px 0 0;line-height:1.6}
+.section{padding-top:30px;scroll-margin-top:88px}.section-heading{margin-bottom:16px;align-items:center;gap:16px}.section-heading .eyebrow{display:none}
+.section-heading h2{font-family:Georgia,'Times New Roman',serif;font-size:27px;font-weight:400;letter-spacing:-.025em;margin:0 0 5px}.section-heading p{font-size:14px;line-height:1.6;margin:0}
+.readout,.run-state-pill{font-size:10px;font-weight:600;letter-spacing:.04em;border-radius:5px;padding:6px 9px;white-space:normal}
+.mode-grid{gap:15px}.mode-card{border-radius:11px;padding:21px 23px;min-height:0;transition:border-color .15s}
+.mode-card:hover{transform:none;}.mode-card.selected{}
+.mode-top{justify-content:flex-start;gap:9px}.mode-icon{width:29px;height:29px;border-radius:7px;font-size:20px}.mode-label{font-size:10px;letter-spacing:.1em}
+.mode-card h3{font-family:Georgia,'Times New Roman',serif;font-weight:400;font-size:23px;margin:13px 0 8px}.mode-card p{font-size:14px;line-height:1.75;margin:0;max-width:none;min-height:0}
+.mode-meta{font-size:11px;margin-top:17px;gap:15px}.mode-check{}
+.form-layout{grid-template-columns:minmax(0,1fr) 265px;gap:17px}.form-main{padding:23px;border-radius:11px;}
+.field-label{font-size:14px;font-weight:600;margin-bottom:8px;letter-spacing:0}.field-note{font-size:12px;margin:8px 0 20px;line-height:1.7}
+select,textarea{border-radius:7px;}select{font-size:14px;height:43px}textarea{font-size:16px;line-height:1.7;min-height:112px;padding:13px}
+textarea::placeholder{}.select-wrap:after{}select:focus,textarea:focus{}
+.input-footer{font-size:11px;margin:7px 0 20px;line-height:1.5}.three-cols{grid-template-columns:1.4fr 1fr 1fr;gap:13px}.toggles{}
+.toggle-row strong{font-size:13px;}.toggle-row small{font-size:12px;}.switch input:checked+.switch-track{}.switch input:focus-visible+.switch-track{}
+.protocol-explainer{margin-top:20px;border-radius:7px;padding:13px;align-items:start;gap:11px;font-size:12px;line-height:1.7;}.protocol-flag{font-size:10px;letter-spacing:.04em;line-height:2}
+.summary-card{padding:22px;border-radius:11px;min-height:0;}.summary-eyebrow{display:none}
+.summary-card h3{font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:400;margin:0 0 23px}
+.summary-metric{display:flex;width:auto;margin:0 0 15px;font-size:12px;gap:12px}.summary-metric span{}.summary-metric strong{font-size:12px;font-weight:600;line-height:1.6}
+.summary-divider{margin:19px 0 13px}.summary-foot{font-size:11px;}.neutral-dot{width:6px;height:6px}
+.primary-button{font-size:13px;padding:12px 14px;border-radius:7px;font-weight:600;margin-top:18px}.primary-button:hover{}.primary-button:disabled{opacity:.5}.primary-button span{display:none}.summary-disclaimer{font-size:11px;line-height:1.7;margin-top:12px}
+.execution-details{border-radius:8px;padding:12px 16px;margin-bottom:14px}.execution-details>summary{cursor:pointer;font-size:13px;font-weight:500}
+.progress-track{border:0;border-radius:0;padding:20px 0 14px}.progress-step strong{font-size:12px;}.progress-step small{font-size:11px;}
+.progress-step>span{font-size:11px;}.progress-step.done>span{}.progress-step:not(:last-child):after{}
+.run-banner{border:0;border-radius:0;margin:0;padding:7px 0;gap:10px}.banner-icon{display:none}.run-banner strong{font-size:13px;}.run-banner p{font-size:12px;}.banner-meta{font-size:11px;}
+.merit-full-pipeline{padding:0;margin:17px 0 26px;border:0;border-radius:0;scroll-margin-top:86px;}
+.merit-full-pipeline h2{font-family:Georgia,'Times New Roman',serif;font-size:27px;font-weight:400;letter-spacing:-.025em;margin:0 0 5px}.merit-full-pipeline>p{font-size:13px;line-height:1.7;}
+#meritFullPipelineStatus{padding:0;border:0;font-size:12px;margin:9px 0 15px}
+#meritGpuPlanSummary{font-size:11px;padding:12px 0 0;border-radius:0}
+.merit-full-pipeline-grid,#meritDemoMilestonesAndLit>div:first-child{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;align-items:start}
+.merit-v7-group,#meritDemoMilestonesAndLit>div:first-child>details{border-radius:9px!important;padding:15px 17px!important;min-width:0;}
+.merit-v7-group[open],#meritDemoMilestonesAndLit>div:first-child>details[open]{}
+.merit-v7-group summary{padding:0}.merit-v7-group summary strong,#meritDemoMilestonesAndLit summary strong{font-size:14px!important;line-height:1.5}
+.merit-v7-group summary small,#meritDemoMilestonesAndLit summary small{font-size:12px!important;line-height:1.6}
+.merit-v7-state,#meritDemoMilestonesAndLit>div:first-child summary>span{font-size:12px!important;border-radius:5px!important;font-weight:650!important;letter-spacing:.04em!important;white-space:nowrap}
+.merit-v7-group[data-state="failed"]{}.merit-v7-group[data-state="failed"] .merit-v7-state{}.merit-v7-group[data-state="running"]{}.merit-v7-group[data-state="running"] .merit-v7-state{}
+.merit-v7-substage,#meritDemoMilestonesAndLit details>div{font-size:12px!important;}
+#meritDemoLiteratureBox{padding:18px!important;border-radius:10px!important;margin-top:20px!important}
+#meritDemoLiteratureBox>div:first-child strong{font-size:15px!important;}#meritDemoLiteratureBox>div:first-child div>div{font-size:12px!important;}
+#meritDemoLiteratureBox>div:last-child{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start}
+#meritDemoLiteratureBox details{min-width:0;border-radius:8px!important;padding:14px!important}
+#meritDemoLiteratureBox summary a{font-size:12px!important;overflow-wrap:anywhere;}#meritDemoLiteratureBox summary strong{font-size:14px!important;}
+#meritDemoLiteratureBox summary small,#meritDemoLiteratureBox summary span{font-size:12px!important;}#meritDemoLiteratureBox p{font-size:14px!important;line-height:1.75!important;}
+.dialogue-grid{grid-template-columns:minmax(0,1fr)}.discussion-panel,.agents-panel{border-radius:11px;min-width:0}
+.panel-head{padding:15px 18px;align-items:center}.panel-head strong{font-size:14px;}.panel-sub{font-size:12px;line-height:1.7}.small-tag{font-size:10px;letter-spacing:.05em;}
+.message-list{padding:21px;min-height:250px!important;max-height:650px!important}.message-item{gap:12px;margin-bottom:24px}.message-header{font-size:13px;flex-wrap:wrap;gap:5px 11px;}.message-header span{font-size:11px;}
+.message-text{border-radius:0 9px 9px 9px;padding:15px 17px;font-size:16px;line-height:1.75;}.message-delivery{font-size:10px;margin-top:7px}
+.message-form{padding:17px 18px;border-radius:0 0 11px 11px}.message-form textarea{font-size:16px;max-height:none;min-height:85px;}.message-footer select{height:39px;font-size:13px}.message-footer button{font-size:13px;border-radius:7px;}
+.agent-avatar{border-radius:8px;font-size:13px;flex-shrink:0}.agent-card strong{font-size:13px;}.agent-card small{font-size:11px;}.agent-state{font-size:10px;letter-spacing:.03em;}
+.agents-panel{margin-top:0!important;padding:15px 17px!important}.agents-panel>div[style*="display:grid"]{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:9px!important}
+.agents-panel .agent-card{padding:11px!important;border-radius:8px!important;flex-wrap:wrap}
+.agent-note{padding:11px 0 0!important;border-radius:0;margin:12px 0 0!important}.agent-note strong{font-size:12px;}.agent-note p{font-size:11px;margin:4px 0 0;line-height:1.75}
+.empty-conversation{margin:28px auto;max-width:450px}.empty-conversation strong{font-size:15px;}.empty-conversation p{font-size:13px;}.empty-mark{display:none}
+#meritDftVerification>div:last-child{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:17px!important}#meritDftVerification figure{padding:15px!important;border-radius:10px!important;}
+#meritDftVerification figcaption{font-size:14px!important;line-height:1.75!important;}
+.merit-pilot-dispatch{border-radius:11px;font-size:13px}.merit-pilot-dispatch h2{font:400 25px Georgia,serif;}.merit-pilot-dispatch>p,.merit-pilot-papers p{font-size:13px;}
+.footer{padding:22px 0 26px;margin-top:30px;display:flex;flex-wrap:wrap;gap:10px;font-size:11px;line-height:1.7;}.footer a{text-decoration:underline}
+body[data-merit-view="example"] .merit-pilot-dispatch{display:none}
+@media(max-width:1190px){.form-layout{grid-template-columns:1fr}.summary-card{min-height:0}.summary-metric{display:inline-flex;width:45%;margin-right:4%}.summary-card .primary-button{max-width:320px}.summary-card h3{margin-bottom:17px}.merit-partner-grid{gap:8px}.merit-partner{padding:12px 8px}.merit-partner-logo{width:66px;height:36px}.merit-partner-title{font-size:18px}.merit-partner-meta{font-size:10px}}
+@media(max-width:1000px){.app-shell{grid-template-columns:242px minmax(0,1fr)}.sidebar{padding-left:14px;padding-right:14px}.hero,.content-width,.topbar{padding-left:26px;padding-right:26px}.topbar-left{gap:13px}.merit-partner-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.merit-partner{min-height:95px}.merit-partner-primary{align-items:center;padding-left:8px;text-align:center}.merit-partners-heading{flex-wrap:wrap;gap:4px}.agents-panel>div[style*="display:grid"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}.breadcrumb{display:none}}
+@media(max-width:760px){.app-shell{display:block}.sidebar{height:auto;min-height:0;position:relative;padding:19px 18px 16px;overflow:visible}.brand{margin-bottom:16px}.new-research{max-width:260px;justify-content:flex-start;padding-left:14px}.history-block{margin-top:20px}.pilot-drafts{min-height:0}#recentDrafts{max-height:200px;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#completedExample{margin-bottom:8px}#completedExample button{max-width:none}#recentDrafts button{font-size:13px}.side-footer{display:none}.topbar{height:58px;padding:0 18px;gap:12px}.topbar-left{gap:0}.section-popover{width:min(275px,calc(100vw - 36px))}.profile-name{display:inline;font-size:12px}.hero{padding:27px 20px 24px}.hero h1{font-size:36px}.hero p{font-size:14px}.hero .eyebrow{font-size:10px}.content-width{padding:0 18px}.merit-partner-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.merit-partner-mit{grid-column:span 2;flex-direction:row;gap:15px;min-height:70px}.merit-partner-mit strong,.merit-partner-mit small{text-align:left}.pilot-heading{flex-wrap:wrap;gap:10px}.pilot-state{white-space:normal}.pilot-access{padding:17px}.pilot-controls{align-items:start;gap:10px}.mode-grid{grid-template-columns:1fr}.section-heading{flex-wrap:wrap;gap:8px}.section-heading h2{font-size:25px}.section{padding-top:25px}.mode-card{padding:19px 20px}.three-cols{grid-template-columns:1fr 1fr;gap:12px}.three-cols>div:first-child{grid-column:span 2}.summary-metric{width:100%;margin-right:0}.form-main{padding:18px}.protocol-explainer{display:block}.protocol-flag{display:block;margin-bottom:4px}.input-footer{flex-wrap:wrap}.readout{display:inline-block}.merit-full-pipeline h2{font-size:25px}.merit-full-pipeline-grid,#meritDemoMilestonesAndLit>div:first-child,#meritDemoLiteratureBox>div:last-child,#meritDftVerification>div:last-child{grid-template-columns:minmax(0,1fr)!important}.progress-step strong,.progress-step small{font-size:11px}.message-list{padding:15px;max-height:70vh!important}.message-item>.agent-avatar{display:none}.message-form{padding:15px}.message-footer{gap:9px}.message-footer select{max-width:145px}.small-tag{white-space:normal}.footer{flex-direction:column}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Colors for newly introduced controls, sampled from the original workspace. */
+.new-research{background:#284054;border:1px solid #2b4351;color:#f9fcfc;box-shadow:none}
+.new-research:hover{background:#284054;border-color:#a8d9ca}
+.pilot-drafts-head strong{color:#7795a8}#reloadDrafts{color:#a9b9c6;background:transparent}#reloadDrafts:hover{color:#f9fcfc}
+#completedExample button{background:#f2faf7!important;border:1.5px solid #2b8481!important;color:#155e59;box-shadow:none!important}
+#completedExample strong{color:#155e59!important}#completedExample span{color:#3d5a66!important}
+.completed-example-note{font-size:12px;line-height:1.5;color:#a5bbc9;margin:7px 2px 0}
+#recentDrafts{color:#a5bbc9}#recentDrafts button{color:#a9b9c6;background:transparent}
+#recentDrafts button:hover,#recentDrafts button[aria-current="true"]{background:#284054;color:#f9fcfc}
+#recentDrafts button[aria-current="true"]{box-shadow:inset 3px 0 0 #a8d9ca}#recentDrafts span{color:#8eaab7}
+.section-navigation>summary{background:#fbfcfc;border:1px solid #dfe7e8;color:#617984}
+.section-navigation[open]>summary{background:#e8f4f2;border-color:#75b1ad}
+.section-popover{background:#fff;border:1px solid #d9e5e5;box-shadow:0 11px 40px rgba(18,39,54,.09)}
+.section-menu .nav-link{color:#37495a}.section-menu .nav-link>span{color:#6e8595}
+.section-menu .nav-link.active,.section-menu .nav-link:hover{background:#e8f4f2;color:#197e84;box-shadow:none}
+.tool-menu{border-top:1px solid #e4e9ed}.tool-menu a{color:#708094}.tool-menu a:hover{background:#f3f8f7;color:#197e84}
+.merit-partner-mit strong{color:#20343e}.merit-partner-mit small{color:#647985}.mit-wordmark{color:#20343e}
