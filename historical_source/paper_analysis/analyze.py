@@ -1105,9 +1105,20 @@ def main():
     parser.add_argument('--config',required=True)
     parser.add_argument('--refresh-rb',action='store_true')
     parser.add_argument('--replay')
+    parser.add_argument('--corrected-bundle', type=Path)
+    parser.add_argument('--figure-layout', choices=['wide','column','both'], default='both')
+    parser.add_argument('--frozen-reviews', action='store_true')
     args=parser.parse_args()
     os.umask(0o077)
     cfg=read(args.config)
+    # V151_CORRECTED_PAPER_WORKFLOW: preserve legacy analysis when no corrected archive is configured.
+    corrected = args.corrected_bundle or cfg.get('corrected_bundle')
+    if corrected:
+        if args.replay:
+            parser.error('--replay uses its archived script; do not mix it with corrected_bundle')
+        from paper_workflow import refresh
+        refresh(args.config, corrected, args.figure_layout, args.frozen_reviews)
+        return
     frozen=Path(args.replay).resolve() if args.replay else None
 
     if frozen:

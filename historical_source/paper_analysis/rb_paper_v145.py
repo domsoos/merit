@@ -149,6 +149,10 @@ def bind_costs(paper,snapshot):
     print('REVIEW_DATABASE_NOT_OPENED; MODEL_CALLS=0',flush=True)
 
 def render(paper,snapshot):
+    # V151_CORRECTED_PAPER_WORKFLOW: use the same corrected outputs as refresh.sh.
+    from paper_workflow import supplement
+    if supplement(paper, snapshot):
+        return
     manifest=load(snapshot/'manifest.json')
     required=[
         'rb-generation-per-question.csv','rb-retrieval-results.csv',
