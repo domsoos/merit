@@ -109,9 +109,9 @@ class OpenQueueTests(unittest.TestCase):
         self.assertEqual(store.db.execute("SELECT COUNT(*),COUNT(DISTINCT reviewer) FROM claims WHERE state='submitted'").fetchone(), (2,2))
         self.assertEqual(store.db.execute("SELECT COUNT(*) FROM claims WHERE state='released'").fetchone()[0], 0)
 
-    def test_personal_cap_is_ten_accepted_reviews_even_under_concurrent_submissions(self):
+    def test_personal_cap_is_thirteen_accepted_reviews_even_under_concurrent_submissions(self):
         path, store = self.fixture()
-        for i in range(9):
+        for i in range(12):
             self.submit(store, '0', store.claim('0', 'done-'+str(i), None, 1))
         claims = [store.claim('0', 'pending-'+str(i), None, 1) for i in range(2)]
         barrier = threading.Barrier(2)
@@ -127,7 +127,7 @@ class OpenQueueTests(unittest.TestCase):
         late = [r for r in results if r['status']=='not_counted']
         self.assertEqual(len(late), 1)
         self.assertEqual(late[0]['reason'], 'PERSONAL_REVIEW_LIMIT')
-        self.assertEqual(store.db.execute("SELECT COUNT(*) FROM claims WHERE reviewer='0' AND state='submitted'").fetchone()[0], 10)
+        self.assertEqual(store.db.execute("SELECT COUNT(*) FROM claims WHERE reviewer='0' AND state='submitted'").fetchone()[0], 13)
         self.assertTrue(store.catalog('0', 3)['claim_limit_reached'])
         self.assertEqual(store.claim_view('0',late[0]['claim_id'],3)['draft'],self.payload())
         with self.assertRaisesRegex(ValueError, 'PERSONAL_REVIEW_LIMIT'):
