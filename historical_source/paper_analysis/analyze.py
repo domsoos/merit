@@ -140,8 +140,8 @@ def snapshot(dbpath,out):
         db.execute('BEGIN')
         items=[dict(r) for r in db.execute('SELECT * FROM items ORDER BY id')]
         claims=[dict(r) for r in db.execute(
-            "SELECT id,item,reviewer,payload,payload_sha,rubric_snapshot "
-            "FROM claims WHERE state='submitted' ORDER BY id"
+            "SELECT id,item,reviewer,payload,payload_sha,rubric_snapshot,submitted_at "
+            "FROM claims WHERE state='submitted' ORDER BY submitted_at,id"
         )]
         states=dict(db.execute('SELECT state,COUNT(*) FROM claims GROUP BY state'))
         drafts=dict(db.execute(
@@ -160,6 +160,45 @@ def snapshot(dbpath,out):
         raise ValueError('STUDY_CELLS_CHANGED')
 
     lookup={r['id']:r for r in items}
+    # V153_PRIMARY_FIRST_TWO: selection only; the production database stays read-only.
+    all_claims = claims
+    for c in all_claims:
+        if c['item'] not in lookup or c['reviewer'] in (None, ''):
+            raise ValueError('UNKNOWN_REVIEW_ITEM_OR_HUMAN')
+        try:
+            timestamp = float(c['submitted_at'])
+        except (TypeError, ValueError):
+            raise ValueError('MISSING_OR_INVALID_SUBMISSION_TIMESTAMP') from None
+        if isinstance(c['submitted_at'], bool) or not math.isfinite(timestamp) or timestamp <= 0:
+            raise ValueError('MISSING_OR_INVALID_SUBMISSION_TIMESTAMP')
+    ordered = sorted(all_claims, key=lambda c: (float(c['submitted_at']), str(c['id'])))
+    claims = []
+    picked = collections.defaultdict(list)
+    seen_submissions = set()
+    selection_audit = []
+    for c in ordered:
+        key = (c['item'], c['reviewer'])
+        if key in seen_submissions:
+            reason = 'later_submission_from_same_human'
+        elif len(picked[c['item']]) >= 2:
+            reason = 'after_first_two_distinct_humans'
+        else:
+            reason = 'primary'
+            picked[c['item']].append(c)
+            claims.append(c)
+        seen_submissions.add(key)
+        selection_audit.append(dict(
+            claim_id=c['id'], item_id=c['item'], submitted_at=c['submitted_at'],
+            reviewer=hashlib.sha256(str(c['reviewer']).encode()).hexdigest()[:16],
+            payload_sha=c['payload_sha'], selected=reason == 'primary', reason=reason,
+        ))
+    incomplete = [dict(item_id=i, problem=lookup[i]['problem'],
+                       condition=lookup[i]['condition'], selected=len(picked[i]))
+                  for i in lookup if len(picked[i]) != 2]
+    if incomplete:
+        raise ValueError('PRIMARY_COHORT_INCOMPLETE: ' + json.dumps(incomplete, sort_keys=True))
+    if len(claims) != 50:
+        raise ValueError('EXPECTED_50_PRIMARY_HUMAN_REVIEWS')
     humans=collections.defaultdict(list)
     seen=set()
     private=[]
@@ -179,6 +218,7 @@ def snapshot(dbpath,out):
                 raise ValueError('ABSTENTION_CONFLICT')
         humans[c['item']].append(ratings)
         private.append(dict(
+            claim_id=c['id'],submitted_at=c['submitted_at'],
             item_id=c['item'],
             reviewer=hashlib.sha256(str(c['reviewer']).encode()).hexdigest()[:16],
             payload_sha=c['payload_sha'],
@@ -192,6 +232,12 @@ def snapshot(dbpath,out):
     report=dict(
         snapshot_utc=datetime.now(timezone.utc).isoformat(),
         submitted=len(claims),target=50,
+        total_submissions=len(all_claims),
+        additional_submissions=len(all_claims)-len(claims),
+        selection_policy='Earliest two submitted reviews from distinct Humans per hypothesis; preserve abstentions.',
+        selection_order=['submitted_at ascending', 'claim ID ascending for exact timestamp ties'],
+        selection_audit=selection_audit,
+        selection_sha256=digest(selection_audit),
         paired_items=sum(len(v)==2 for v in humans.values()),
         claim_states=states,draft_copy_counts=drafts,
         database_open_mode='ro; query_only; transaction snapshot',
@@ -403,7 +449,7 @@ def analyze_study(out,lookup,humans,judges,primary):
         r'Human--LLM ($\rho$) & '
         +' & '.join(fmt(r['spearman']) for r in selected)+r' \\',
         r'\bottomrule',r'\end{tabular}',
-        r'\caption{Human expert ratings (1--5). Each hypothesis is averaged across assessable reviewers, then each available problem receives equal weight within a condition. Overall is the mean of all five dimensions within a complete review, then averaged by hypothesis and problem. Ordinal Krippendorff\textquotesingle s $\alpha$ uses hypotheses with at least two assessable ratings, separately per dimension; no ordinal $\alpha$ is assigned to the composite. Spearman\textquotesingle s $\rho$ compares the mean of two assessable human ratings with one '
+        r'\caption{Human ratings (1--5), using the first two submissions from distinct reviewers per hypothesis. Each hypothesis is averaged across assessable reviewers, then each available problem receives equal weight within a condition. Overall is the mean of all five dimensions within a complete review, then averaged by hypothesis and problem. Ordinal Krippendorff\textquotesingle s $\alpha$ uses hypotheses with at least two assessable ratings, separately per dimension; no ordinal $\alpha$ is assigned to the composite. Spearman\textquotesingle s $\rho$ compares the mean of two assessable human ratings with one '
         +primary+
         r' judgment on the same hypothesis. Dashes denote undefined or unavailable estimates. Coverage and matched sample sizes accompany this table in the analysis exports.}',
         r'\label{tab:expert_results}',r'\end{table*}',
