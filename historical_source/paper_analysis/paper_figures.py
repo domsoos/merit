@@ -496,6 +496,9 @@ def documentation(out,data,bundle,production):
     for s in SOURCES:
         captions['study-differences-'+s.lower()]='Per-problem paired changes from C0 for '+s+' across the five rubric dimensions. Lines represent actual matched problems; missing pairs are absent. There are at most five independent problem clusters; no significance tests are implied.'
         captions['study-quality-cost-'+s.lower()]='Same complete problem cohort across all five conditions within '+s+': n='+n_source[s]+'. Exact scientific-projection cohort and unique resource-cell keys bind costs to reviewed outputs. Recorded community tokens come directly from the resource CSV. Error bars show across-problem SD.'
+    # V156_OVERALL_PANEL_CAPTIONS
+    captions['study-overall-ratings-only']='Overall Human, Gemini and Qwen ratings across C0–C4, using the same hypotheses across evaluators within each condition. Error bars are SD across problems; n denotes matched problems. Human values average all assessable submitted reviews per hypothesis, then problems equally.'
+    captions['study-overall-differences-only']='Paired differences from C0 within each problem, with the same matched problems across Human, Gemini and Qwen for each comparison. Error bars are SD across paired problem differences. n denotes matched problem pairs.'
     aliases={'rb-native-disciplines-annular':'rb-native-disciplines-radar'}
     for alias,target in aliases.items():
         if target not in FIGURES:continue

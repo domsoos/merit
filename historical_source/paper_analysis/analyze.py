@@ -404,12 +404,21 @@ def analyze_study(out,lookup,humans,judges,primary):
             r['judge'],r['analysis'],r['dimension']
         )==(primary,'primary_at_least_two_humans',metric)) for metric in DIMS
     ]
+    # V155_TWO_JUDGES_TABLE
+    per_judge = {}
+    for judge_name in ('Gemini', 'Qwen'):
+        per_judge[judge_name] = [
+            next(r for r in correlations if
+                 (r['judge'], r['analysis'], r['dimension']) ==
+                 (judge_name, 'primary_at_least_two_humans', metric))
+            for metric in DIMS
+        ]
+        lines.append('Human--' + judge_name + r' ($\rho$) & '
+                     + ' & '.join(fmt(r['spearman']) for r in per_judge[judge_name]) + r' \\')
     lines += [
-        r'Human--LLM ($\rho$) & '
-        +' & '.join(fmt(r['spearman']) for r in selected)+r' \\',
         r'\bottomrule',r'\end{tabular}',
         r'\caption{Human ratings (1--5), using all submitted reviews. Each hypothesis is averaged across assessable reviewers, then each available problem receives equal weight within a condition. Overall is the mean of all five dimensions within a complete review, then averaged by hypothesis and problem. Ordinal Krippendorff\textquotesingle s $\alpha$ uses hypotheses with at least two assessable ratings, separately per dimension; no ordinal $\alpha$ is assigned to the composite. Spearman\textquotesingle s $\rho$ compares the mean of all assessable Human ratings (at least two for the primary correlation) with one '
-        +primary+
+        +'Gemini or Qwen'+
         r' judgment on the same hypothesis. Dashes denote undefined or unavailable estimates. Coverage and matched sample sizes accompany this table in the analysis exports.}',
         r'\label{tab:expert_results}',r'\end{table*}',
     ]
@@ -419,8 +428,9 @@ def analyze_study(out,lookup,humans,judges,primary):
         'cell coverage: '+str(min(counts))+'--'+str(max(counts))+' problems. '
         'Paired-item counts for the five dimensions: '
         +', '.join(str(r['paired_items']) for r in agreements)
-        +'. Human--LLM matched-item counts in column order: '
-        +', '.join(str(r['n_items']) for r in selected)+'.'
+        +'. Matched-item counts in column order: '
+        +'; '.join(name+': '+', '.join(str(r['n_items']) for r in rows)
+                    for name,rows in per_judge.items())+'.'
     )
     lines=[
         line.replace(

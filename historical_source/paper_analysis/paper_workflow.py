@@ -51,6 +51,22 @@ def refresh_study_archive(cfg, archive, out):
              'human-agreement.csv', 'human-llm-correlations.csv', 'within-problem-differences.csv',
              'condition-difference-summary.csv', 'expert_results.tex']
     overlay = {'study/' + name: (live / name).read_bytes() for name in names}
+    # V154_CURRENT_COMMUNITY_RESOURCES: freeze the current CSV alongside current Human reviews.
+    import csv, io
+    resource = Path(cfg['study_root']) / 'analysis/condition_synthesis_resources.csv'
+    raw = resource.read_bytes()
+    resource_rows = list(csv.DictReader(io.StringIO(raw.decode())))
+    resource_keys = [(r['problem'], r['condition']) for r in resource_rows]
+    if len(resource_keys) != 25 or len(set(resource_keys)) != 25 or set(resource_keys) != {(r['problem'], r['condition']) for r in lookup.values()}:
+        raise ValueError('CURRENT_COMMUNITY_COST_COHORT_DIFFERS')
+    resource_sha = hashlib.sha256(raw).hexdigest()
+    legacy.READS[str(resource.resolve())] = resource_sha
+    overlay['study/condition-synthesis-resources.csv'] = raw
+    overlay['study/community-resource-source.json'] = json.dumps({
+        'source_path': str(resource.resolve()), 'sha256': resource_sha,
+        'scope': 'recorded community synthesis tokens; shared native generation excluded',
+    }, indent=2).encode()
+    print('FROZEN_CURRENT_COMMUNITY_COSTS:', resource, 'SHA256:', resource_sha, flush=True)
     overlay['study/manifest.json'] = json.dumps({'configuration': cfg, 'human_snapshot': human_snapshot,
         'judge_models': models, 'input_hashes': legacy.READS, 'source_sha256': sha(legacy.__file__),
         'database_mode': 'ro; query_only; transaction snapshot', 'review_database_copied': False},

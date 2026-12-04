@@ -150,3 +150,39 @@ def study_overall(out,A):
     for ax in axes:ax.grid(axis='y',alpha=.18)
     csvwrite(out/'study-overall-matched.csv',rows);figsave(out,'study-overall-ratings',fig)
 
+    # V156_SEPARATE_OVERALL_PANELS
+    paired_rows=[]
+    for kind,name in [('ratings','study-overall-ratings-only'),
+                      ('differences','study-overall-differences-only')]:
+        separate,ax=plt.subplots(figsize=(4.7,3.2))
+        for j,(source,color,marker) in enumerate(zip(sources,COLORS,['o','s','^'])):
+            if kind=='ratings':
+                selected=[r for r in rows if r['source']==source]
+                xs=np.arange(5)+(j-1)*.13
+                ys=[r['mean'] if r['mean'] is not None else np.nan for r in selected]
+                errors=[r['sd'] if r['sd'] is not None else 0 for r in selected]
+            else:
+                xs=np.arange(4)+(j-1)*.13;ys=[];errors=[]
+                for condition in conditions[1:]:
+                    matched=[p for p in problems if all((s,p,c) in lookup
+                             for s in sources for c in ['C0',condition])]
+                    values=[lookup[source,p,condition]-lookup[source,p,'C0'] for p in matched]
+                    avg=mean(values) if values else np.nan
+                    sd=stdev(values) if len(values)>1 else 0
+                    ys.append(avg);errors.append(sd)
+                    paired_rows.append(dict(source=source,condition=condition,
+                        n_matched_problems=len(matched),mean_difference=avg,
+                        sd=stdev(values) if len(values)>1 else None))
+            ax.errorbar(xs,ys,yerr=errors,fmt=marker+'-',color=color,ms=5,capsize=3,label=source)
+        if kind=='ratings':
+            ax.set(xticks=range(5),xticklabels=[c+f'\n(n={coverage[c]})' for c in conditions],
+                   ylim=(.7,5.3),ylabel='Overall rating (1–5)')
+        else:
+            ax.set(xticks=range(4),xticklabels=[c+f'\n(n={paired_n[c]})' for c in conditions[1:]],
+                   ylim=(-4.2,4.2),ylabel='Paired rating difference from C0')
+            ax.axhline(0,color='#8c969e',lw=.8)
+        ax.legend(frameon=False,fontsize=9,ncol=3,loc='upper center',bbox_to_anchor=(.5,1.14))
+        ax.grid(axis='y',alpha=.18)
+        figsave(out,name,separate)
+    csvwrite(out/'study-overall-paired-effects.csv',paired_rows)
+
