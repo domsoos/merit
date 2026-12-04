@@ -132,7 +132,8 @@ def figure(out,name,fig):
     print('FIGURE:',name,flush=True)
 
 def snapshot(dbpath,out):
-    print('Reading submitted reviews in one read-only transaction...',flush=True)
+    # V154_ALL_SUBMITTED_HUMANS: no selection by time, count, score, or assessability.
+    print('Reading all submitted Human reviews in one read-only transaction...',flush=True)
     db=sqlite3.connect(Path(dbpath).resolve().as_uri()+'?mode=ro',uri=True,timeout=30)
     db.row_factory=sqlite3.Row
     try:
@@ -145,64 +146,22 @@ def snapshot(dbpath,out):
         )]
         states=dict(db.execute('SELECT state,COUNT(*) FROM claims GROUP BY state'))
         drafts=dict(db.execute(
-            "SELECT state,COUNT(*) FROM claims "
-            "WHERE draft IS NOT NULL AND draft!='' GROUP BY state"
+            "SELECT state,COUNT(*) FROM claims WHERE draft IS NOT NULL AND draft!='' GROUP BY state"
         ))
     finally:
         db.close()
-
     if len(items)!=25 or {r['rubric'] for r in items}!={'naacl-demo-v4'}:
         raise ValueError('EXPECTED_25_V4_ITEMS')
-    if (
-        len({(r['problem'],r['condition']) for r in items})!=25
-        or {r['condition'] for r in items}!=set(CONDITIONS)
-    ):
+    if len({(r['problem'],r['condition']) for r in items})!=25 or {r['condition'] for r in items}!=set(CONDITIONS):
         raise ValueError('STUDY_CELLS_CHANGED')
-
     lookup={r['id']:r for r in items}
-    # V153_PRIMARY_FIRST_TWO: selection only; the production database stays read-only.
-    all_claims = claims
-    for c in all_claims:
-        if c['item'] not in lookup or c['reviewer'] in (None, ''):
-            raise ValueError('UNKNOWN_REVIEW_ITEM_OR_HUMAN')
-        try:
-            timestamp = float(c['submitted_at'])
-        except (TypeError, ValueError):
-            raise ValueError('MISSING_OR_INVALID_SUBMISSION_TIMESTAMP') from None
-        if isinstance(c['submitted_at'], bool) or not math.isfinite(timestamp) or timestamp <= 0:
-            raise ValueError('MISSING_OR_INVALID_SUBMISSION_TIMESTAMP')
-    ordered = sorted(all_claims, key=lambda c: (float(c['submitted_at']), str(c['id'])))
-    claims = []
-    picked = collections.defaultdict(list)
-    seen_submissions = set()
-    selection_audit = []
-    for c in ordered:
-        key = (c['item'], c['reviewer'])
-        if key in seen_submissions:
-            reason = 'later_submission_from_same_human'
-        elif len(picked[c['item']]) >= 2:
-            reason = 'after_first_two_distinct_humans'
-        else:
-            reason = 'primary'
-            picked[c['item']].append(c)
-            claims.append(c)
-        seen_submissions.add(key)
-        selection_audit.append(dict(
-            claim_id=c['id'], item_id=c['item'], submitted_at=c['submitted_at'],
-            reviewer=hashlib.sha256(str(c['reviewer']).encode()).hexdigest()[:16],
-            payload_sha=c['payload_sha'], selected=reason == 'primary', reason=reason,
-        ))
-    incomplete = [dict(item_id=i, problem=lookup[i]['problem'],
-                       condition=lookup[i]['condition'], selected=len(picked[i]))
-                  for i in lookup if len(picked[i]) != 2]
-    if incomplete:
-        raise ValueError('PRIMARY_COHORT_INCOMPLETE: ' + json.dumps(incomplete, sort_keys=True))
-    if len(claims) != 50:
-        raise ValueError('EXPECTED_50_PRIMARY_HUMAN_REVIEWS')
     humans=collections.defaultdict(list)
     seen=set()
     private=[]
+    audit=[]
     for c in claims:
+        if c['item'] not in lookup or c['reviewer'] in (None,''):
+            raise ValueError('UNKNOWN_REVIEW_ITEM_OR_HUMAN')
         payload=json.loads(c['payload'])
         if digest(payload)!=c['payload_sha']:
             raise ValueError('HUMAN_PAYLOAD_HASH_MISMATCH')
@@ -210,41 +169,39 @@ def snapshot(dbpath,out):
             raise ValueError('MIXED_HUMAN_RUBRICS')
         key=c['item'],c['reviewer']
         if key in seen:
-            raise ValueError('DUPLICATE_REVIEWER_ITEM')
+            raise ValueError('DUPLICATE_REVIEWER_ITEM: resolve duplicate submissions before analysis')
         seen.add(key)
         ratings=extend(payload['ratings'])
         for metric in METRICS:
             if ratings[metric] is not None and payload.get('cannot_assess',{}).get(metric):
                 raise ValueError('ABSTENTION_CONFLICT')
         humans[c['item']].append(ratings)
-        private.append(dict(
-            claim_id=c['id'],submitted_at=c['submitted_at'],
-            item_id=c['item'],
-            reviewer=hashlib.sha256(str(c['reviewer']).encode()).hexdigest()[:16],
-            payload_sha=c['payload_sha'],
-            ratings=ratings,
-        ))
-    if any(len(v)>2 for v in humans.values()):
-        raise ValueError('MORE_THAN_TWO_REVIEWERS_ON_ITEM')
-
+        metadata=dict(claim_id=c['id'],item_id=c['item'],submitted_at=c['submitted_at'],
+            reviewer=hashlib.sha256(str(c['reviewer']).encode()).hexdigest()[:16],payload_sha=c['payload_sha'])
+        private.append(dict(metadata,ratings=ratings))
+        audit.append(dict(metadata,included=True))
+    incomplete=[dict(item_id=i,problem=lookup[i]['problem'],condition=lookup[i]['condition'],reviews=len(humans[i]))
+                for i in lookup if len(humans[i])<2]
+    if incomplete:
+        raise ValueError('STUDY_NOT_YET_COMPLETE: '+json.dumps(incomplete,sort_keys=True))
+    counts=[len(humans[i]) for i in lookup]
     write(out/'humans.private.json',private)
     write(out/'items.private.json',items)
-    report=dict(
-        snapshot_utc=datetime.now(timezone.utc).isoformat(),
-        submitted=len(claims),target=50,
-        total_submissions=len(all_claims),
-        additional_submissions=len(all_claims)-len(claims),
-        selection_policy='Earliest two submitted reviews from distinct Humans per hypothesis; preserve abstentions.',
-        selection_order=['submitted_at ascending', 'claim ID ascending for exact timestamp ties'],
-        selection_audit=selection_audit,
-        selection_sha256=digest(selection_audit),
-        paired_items=sum(len(v)==2 for v in humans.values()),
+    report=dict(snapshot_utc=datetime.now(timezone.utc).isoformat(),submitted=len(claims),
+        total_submissions=len(claims),included_reviews=len(private),excluded_reviews=0,
+        target=50,target_description='Original minimum of two reviews per hypothesis; not a cap.',
+        n_hypotheses=len(lookup),paired_items=sum(n>=2 for n in counts),
+        reviews_per_hypothesis_min=min(counts),reviews_per_hypothesis_max=max(counts),
+        reviews_per_hypothesis_histogram=dict(sorted(collections.Counter(counts).items())),
+        selection_policy='all_submitted_human_reviews',
+        human_aggregation='Mean of all assessable Human ratings per hypothesis; equal problem weight within a condition.',
+        selection_audit=audit,selection_sha256=digest(audit),
         claim_states=states,draft_copy_counts=drafts,
         database_open_mode='ro; query_only; transaction snapshot',
-        payload_hashes=[c['payload_sha'] for c in claims],
-    )
+        payload_hashes=[c['payload_sha'] for c in claims])
     write(out/'human-snapshot.json',report)
-    print('HUMANS:',len(claims),'/50; PAIRED ITEMS:',report['paired_items'],flush=True)
+    print('ALL_HUMAN_REVIEWS:',len(claims),'; HYPOTHESES:',len(lookup),
+          '; REVIEWS_PER_HYPOTHESIS:',min(counts),'to',max(counts),flush=True)
     return lookup,humans,report
 
 def judge_rows(base,lookup):
@@ -366,18 +323,20 @@ def analyze_study(out,lookup,humans,judges,primary):
         units=[[r[metric] for r in humans[i] if r[metric] is not None] for i in lookup]
         paired=[u for u in units if len(u)>=2]
         a,status=alpha(units)
-        differences=[abs(u[0]-u[1]) for u in paired]
+        item_differences=[[abs(a-b) for a,b in itertools.combinations(u,2)] for u in paired]
         agreements.append(dict(
             dimension=metric,paired_items=len(paired),ordinal_alpha=a,status=status,
-            exact_fraction=mean(d==0 for d in differences) if differences else None,
-            within_one_fraction=mean(d<=1 for d in differences) if differences else None,
-            mean_absolute_difference=mean(differences) if differences else None,
+            exact_fraction=mean(mean(d==0 for d in ds) for ds in item_differences) if item_differences else None,
+            within_one_fraction=mean(mean(d<=1 for d in ds) for ds in item_differences) if item_differences else None,
+            mean_absolute_difference=mean(mean(ds) for ds in item_differences) if item_differences else None,
+            comparison_pairs=sum(map(len,item_differences)),
+            pair_summary_weighting='equal hypothesis weight; all within-hypothesis Human pairs',
         ))
     csvwrite(out/'human-agreement.csv',agreements)
 
     correlations=[]
     for name,data in judges.items():
-        for minimum,label in [(2,'primary_two_humans'),(1,'sensitivity_one_or_more')]:
+        for minimum,label in [(2,'primary_at_least_two_humans'),(1,'sensitivity_one_or_more')]:
             for metric in DIMS:
                 pairs=[]
                 for i,ratings in data.items():
@@ -443,20 +402,20 @@ def analyze_study(out,lookup,humans,judges,primary):
     selected=[
         next(r for r in correlations if (
             r['judge'],r['analysis'],r['dimension']
-        )==(primary,'primary_two_humans',metric)) for metric in DIMS
+        )==(primary,'primary_at_least_two_humans',metric)) for metric in DIMS
     ]
     lines += [
         r'Human--LLM ($\rho$) & '
         +' & '.join(fmt(r['spearman']) for r in selected)+r' \\',
         r'\bottomrule',r'\end{tabular}',
-        r'\caption{Human ratings (1--5), using the first two submissions from distinct reviewers per hypothesis. Each hypothesis is averaged across assessable reviewers, then each available problem receives equal weight within a condition. Overall is the mean of all five dimensions within a complete review, then averaged by hypothesis and problem. Ordinal Krippendorff\textquotesingle s $\alpha$ uses hypotheses with at least two assessable ratings, separately per dimension; no ordinal $\alpha$ is assigned to the composite. Spearman\textquotesingle s $\rho$ compares the mean of two assessable human ratings with one '
+        r'\caption{Human ratings (1--5), using all submitted reviews. Each hypothesis is averaged across assessable reviewers, then each available problem receives equal weight within a condition. Overall is the mean of all five dimensions within a complete review, then averaged by hypothesis and problem. Ordinal Krippendorff\textquotesingle s $\alpha$ uses hypotheses with at least two assessable ratings, separately per dimension; no ordinal $\alpha$ is assigned to the composite. Spearman\textquotesingle s $\rho$ compares the mean of all assessable Human ratings (at least two for the primary correlation) with one '
         +primary+
         r' judgment on the same hypothesis. Dashes denote undefined or unavailable estimates. Coverage and matched sample sizes accompany this table in the analysis exports.}',
         r'\label{tab:expert_results}',r'\end{table*}',
     ]
     counts=[r['n'] for r in aggregates if r['source']=='Human']
     coverage_note=(
-        'Submitted reviews: '+str(sum(len(v) for v in humans.values()))+'/50; '
+        'Submitted Human reviews: '+str(sum(len(v) for v in humans.values()))+' across '+str(len(lookup))+' hypotheses; '
         'cell coverage: '+str(min(counts))+'--'+str(max(counts))+' problems. '
         'Paired-item counts for the five dimensions: '
         +', '.join(str(r['paired_items']) for r in agreements)
@@ -543,7 +502,7 @@ def analyze_study(out,lookup,humans,judges,primary):
         values=[
             next(r for r in correlations if (
                 r['judge'],r['analysis'],r['dimension']
-            )==(name,'primary_two_humans',metric)) for metric in METRICS
+            )==(name,'primary_at_least_two_humans',metric)) for metric in METRICS
         ]
         axes[1].plot(
             [r['spearman'] if r['spearman'] is not None else np.nan for r in values],
@@ -1236,7 +1195,7 @@ def main():
         bootstrap_unit='target DOI, falling back to sample ID',
         human_error_bars='SD across available problems; not confidence intervals',
         overall_policy='all five assessed within reviewer before averaging',
-        primary_human_llm='two assessable humans per exact hypothesis',
+        primary_human_llm='Mean of all assessable Human ratings per exact hypothesis; minimum two for primary correlation',
         alpha_policy='ordinal per dimension; no alpha for overall composite',
         missing='excluded and counted, never zero',
         python=platform.python_version(),numpy=np.__version__,
