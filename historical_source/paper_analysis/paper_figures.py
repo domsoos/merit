@@ -175,7 +175,7 @@ def study_figures(data,out):
         return ranks
     diagnostics=[]
     for row in corr:
-        metric=row['dimension'];minimum=2 if row['analysis']=='primary_two_humans' else 1
+        metric=row['dimension'];minimum=2 if row['analysis']=='primary_at_least_two_humans' else 1
         humans={r['item_id']:float(r['rating']) for r in ratings if r['source']=='Human' and r['dimension']==metric and r['rating'] and int(r['assessable_humans'])>=minimum}
         judge={r['item_id']:float(r['rating']) for r in ratings if r['source']==row['judge'] and r['dimension']==metric and r['rating']}
         ids=sorted(set(humans)&set(judge));x=[humans[i] for i in ids];y=[judge[i] for i in ids]
@@ -209,7 +209,7 @@ def study_figures(data,out):
     axes[0].set(yticks=range(5),yticklabels=LABELS,xlim=(-.5,1),xlabel='Ordinal Krippendorff α');axes[0].axvline(0,color='gray',lw=.7)
     for i,r in enumerate(av):axes[0].text(.97,i,'n='+r['paired_items'],ha='right',va='center',transform=axes[0].get_yaxis_transform(),fontsize=7)
     for j,(source,color,marker) in enumerate(zip(SOURCES[1:],COLORS[1:],['s','^'])):
-        selected=[next(r for r in corr if (r['judge'],r['analysis'],r['dimension'])==(source,'primary_two_humans',m)) for m in METRICS]
+        selected=[next(r for r in corr if (r['judge'],r['analysis'],r['dimension'])==(source,'primary_at_least_two_humans',m)) for m in METRICS]
         axes[1].plot([number(r['spearman']) if r['spearman'] else np.nan for r in selected],np.arange(5)+(j-.5)*.12,
                      marker,ms=5,color=color,label=source)
         for i,r in enumerate(selected):
@@ -232,7 +232,60 @@ def study_figures(data,out):
     H.study_overall(out,SimpleNamespace(CONDITIONS=CONDITIONS,COLORS=CCOLORS))
     return ratings
 
+def recorded_community_cost(row):
+    """Preserve actual missing-usage evidence; absence of flags is an unknown status."""
+    from decimal import Decimal
+    def integer(value):
+        n=Decimal(str(value).replace(',','').strip())
+        if not n.is_finite() or n<0 or n!=int(n):
+            raise ValueError('INVALID_RECORDED_COMMUNITY_COUNT')
+        return int(n)
+    raw=row.get('total_tokens')
+    if raw in (None,''):
+        raw=row.get('known_total_tokens')
+    if raw in (None,''):
+        raise ValueError('NO_RECORDED_COMMUNITY_TOKENS')
+    tokens=integer(raw)
+    prompt=row.get('prompt_tokens')
+    completion=row.get('completion_tokens')
+    # V154A_ZERO_FILLED_SPLIT: retain totals; unavailable splits are not measured zeros.
+    reported_prompt=integer(prompt) if prompt not in (None,'') else None
+    reported_completion=integer(completion) if completion not in (None,'') else None
+    zero_filled_split=tokens>0 and reported_prompt==0 and reported_completion==0
+    if zero_filled_split:
+        prompt=completion=None
+    if prompt not in (None,'') and completion not in (None,''):
+        if integer(prompt)+integer(completion)!=tokens:
+            raise ValueError('COMMUNITY_PROMPT_COMPLETION_TOTAL_MISMATCH')
+    if row.get('status') and str(row['status']).upper()!='COMPLETED':
+        raise ValueError('COMMUNITY_RUN_NOT_COMPLETED')
+    flag=None
+    for key in ('token_counts_complete','usage_complete','tokens_complete'):
+        if row.get(key) not in (None,''):
+            text=str(row[key]).lower()
+            if text not in ('true','false','1','0'):
+                raise ValueError('INVALID_USAGE_COMPLETENESS_FLAG')
+            value=text in ('true','1')
+            if flag is not None and flag!=value:
+                raise ValueError('CONFLICTING_USAGE_COMPLETENESS_FLAGS')
+            flag=value
+    unknown=integer(row['unknown_usage_attempts']) if row.get('unknown_usage_attempts') not in (None,'') else None
+    if flag is True and unknown is not None and unknown>0:
+        raise ValueError('CONTRADICTORY_USAGE_COMPLETENESS')
+    complete=False if unknown is not None and unknown>0 else flag
+    if complete is None and unknown==0:
+        complete=True
+    return dict(recorded_tokens=tokens,tokens_complete=complete,
+        completeness_status='complete' if complete is True else 'incomplete' if complete is False else 'not_reported',
+        cost_is_lower_bound=complete is False,unknown_usage_attempts=unknown,
+        raw_prompt_tokens=reported_prompt,raw_completion_tokens=reported_completion,
+        prompt_tokens=None if zero_filled_split else reported_prompt,
+        completion_tokens=None if zero_filled_split else reported_completion,
+        token_split_status=('unavailable_zero_filled_columns' if zero_filled_split else
+            'reported' if reported_prompt is not None and reported_completion is not None else 'not_reported'))
+
 def cost_figures(data,out,ratings):
+    # V154_RECORDED_COMMUNITY_COSTS: use CSV values; never infer missing tokens from missing flags.
     items=load(data/'study/items.private.json');published=load(data/'study/published-hypotheses.json')
     outputs={r['id']:json.loads(r['output']) for r in items}
     projection=collections.defaultdict(list)
@@ -241,41 +294,48 @@ def cost_figures(data,out,ratings):
         raise ValueError('EXACT_25_SCIENTIFIC_PROJECTIONS_DO_NOT_MATCH')
     resources=csvread(data/'study/condition-synthesis-resources.csv')
     cells={(r['problem'],r['condition']):r for r in resources}
-    if len(cells)!=25 or set(cells)!={(r['problem'],r['condition']) for r in items}:raise ValueError('COST_CELL_COHORT_DIFFERS')
-    proof=[];costs={}
+    if len(resources)!=25 or len(cells)!=25 or set(cells)!={(r['problem'],r['condition']) for r in items}:
+        raise ValueError('COST_CELL_COHORT_DIFFERS')
+    proof=[];costs={};metadata={}
     for r in items:
-        source=cells[r['problem'],r['condition']];publication=projection[digest(outputs[r['id']])][0]
-        if outputs[r['id']]['research_question']!=publication['research_question']:raise ValueError('COST_QUESTION_DIFFERS')
-        v=float(source['total_tokens'])
-        if not v.is_integer() or v<0 or source['status']!='COMPLETED':raise ValueError('INVALID_RECORDED_COST')
-        costs[r['problem'],r['condition']]=int(v)
-        proof.append(dict(item_id=r['id'],problem=r['problem'],condition=r['condition'],publication_output_id=publication['output_id'],
-            scientific_projection_sha256=digest(outputs[r['id']]),display_sha256=r['display_sha'],recorded_tokens=int(v),
-            tokens_complete=False,cost_scope='community_only'))
+        key=(r['problem'],r['condition']);row=cells[key]
+        publication=projection[digest(outputs[r['id']])][0]
+        if outputs[r['id']]['research_question']!=publication['research_question']:
+            raise ValueError('COST_QUESTION_DIFFERS')
+        meta=recorded_community_cost(row);costs[key]=meta['recorded_tokens'];metadata[key]=meta
+        proof.append(dict(item_id=r['id'],problem=r['problem'],condition=r['condition'],
+            publication_output_id=publication['output_id'],scientific_projection_sha256=digest(outputs[r['id']]),
+            display_sha256=r['display_sha'],**meta,cost_scope='community_only'))
     csvwrite(out/'data/study-cost-bindings.csv',proof)
+    csvwrite(out/'data/study-community-resource-totals.csv',[
+        dict(problem=p,condition=c,**metadata[p,c]) for p,c in sorted(costs)])
     write(out/'data/study-cost-binding-proof.json',dict(exact_unique_scientific_projection_matches=25,resource_cells=25,
         method='Exact question+hypothesis+sources equality to published scientific_projection, plus unique matching reviewed problem/condition resource cells; publication order unused.',
         published_sha256=sha(data/'study/published-hypotheses.json'),items_sha256=sha(data/'study/items.private.json'),
         resource_sha256=sha(data/'study/condition-synthesis-resources.csv'),
-        limitation='Resource CSV carries no per-output content hashes or usage-completeness flags. Binding uses the exact frozen output cohort and cell keys; all recorded costs are lower bounds.'))
+        accounting='Recorded community token integers are used directly. Shared native generation is excluded. Missing completeness flags do not imply a lower bound.',
+        completeness_counts=dict(collections.Counter(r['completeness_status'] for r in proof))))
     lookup={(r['source'],r['problem'],r['condition']):float(r['rating']) for r in ratings if r['dimension']=='overall' and r['rating']}
     problems=sorted({r['problem'] for r in items});points=[];cohort_sizes={}
     def draw(ax,source,selected,analysis):
+        if not selected:raise ValueError('NO_MATCHED_COST_COHORT '+source)
         for c,color in zip(CONDITIONS,CCOLORS):
             x=[costs[p,c] for p in selected];y=[lookup[source,p,c] for p in selected]
             avgx,avgy=mean(x),mean(y);sd=stdev(y) if len(y)>1 else None
-            ax.errorbar(avgx/1e6,avgy,yerr=sd,fmt='o',ms=6,mfc='white',color=color,capsize=3)
+            lower=any(metadata[p,c]['cost_is_lower_bound'] for p in selected)
+            states={metadata[p,c]['completeness_status'] for p in selected}
+            status='incomplete' if lower else 'complete' if states=={'complete'} else 'not_reported'
+            ax.errorbar(avgx/1e6,avgy,yerr=sd,fmt='o',ms=6,mfc='white' if lower else color,color=color,capsize=3)
             offset={'C0':(5,6),'C1':(-20,10),'C2':(5,-12),'C3':(5,9),'C4':(5,6)}[c]
-            ax.annotate(c,(avgx/1e6,avgy),xytext=offset,textcoords='offset points',fontsize=8)
+            ax.annotate(c+(' ≥' if lower else ''),(avgx/1e6,avgy),xytext=offset,textcoords='offset points',fontsize=8)
             points.append(dict(analysis=analysis,source=source,condition=c,n_problems=len(selected),problems=';'.join(selected),
-                recorded_tokens_mean=avgx,overall_mean=avgy,overall_sd=sd,cost_is_lower_bound=True))
-        ax.set(ylim=(.7,5.5),xlabel='Recorded tokens (millions)\n(lower bounds)')
+                recorded_tokens_sum=sum(x),recorded_tokens_mean=avgx,overall_mean=avgy,overall_sd=sd,
+                cost_is_lower_bound=lower,cost_completeness=status))
+        ax.set(ylim=(.7,5.5),xlabel='Recorded community tokens (millions)')
         ax.plot([],[],color='none',label=source+f' (n={len(selected)})')
-        ax.legend(frameon=False,handlelength=0,handletextpad=0,loc='lower right')
-        ax.grid(alpha=.18)
+        ax.legend(frameon=False,handlelength=0,handletextpad=0,loc='lower right');ax.grid(alpha=.18)
     for source in SOURCES:
         selected=[p for p in problems if all((source,p,c) in lookup for c in CONDITIONS)]
-        if not selected:raise ValueError('NO_MATCHED_COST_COHORT '+source)
         cohort_sizes[source]=len(selected)
         fig,ax=plt.subplots(figsize=(4.7,3.2));draw(ax,source,selected,'complete_within_source')
         ax.set_ylabel('Overall rating (mean ± SD)');figsave(out,'study-quality-cost-'+source.lower(),fig)
@@ -284,7 +344,7 @@ def cost_figures(data,out,ratings):
     for ax,s in zip(axes,SOURCES):draw(ax,s,common,'common_across_all_evaluators')
     axes[0].set_ylabel('Overall rating (mean ± SD)');figsave(out,'study-quality-cost-all-evaluators',fig)
     csvwrite(out/'data/study-quality-cost-points.csv',points)
-    NOTES.append(f'Quality-cost binding: 25 exact scientific-projection matches. Common all-evaluator cost cohort is {len(common)} problems; complete source-specific cohorts {cohort_sizes}. All recorded costs are lower bounds.')
+    NOTES.append(f'Quality-cost binding: 25 exact scientific-projection matches. Common all-evaluator cost cohort is {len(common)} problems; source-specific cohorts {cohort_sizes}. Community token values are read directly from the frozen resource CSV; no lower-bound claim is inferred from absent completeness flags.')
 
 def throughput(data,out):
     events=csvread(data/'serving/request-attempts.csv');alloc={}
@@ -428,14 +488,14 @@ def documentation(out,data,bundle,production):
       'rb-throughput-latency':'Controlled warm-service pilot on two four-GPU nodes, two TP=2 replicas per node. Same 128 requests per cell; fixed increasing concurrency order, one repetition. Throughput includes all known completion tokens divided by full cell duration, including burst drain. Latency and TTFT include normal stop and tool-call finishes. TTFT starts after router admission; latency also includes router queue time. Node cells are independently timed. p95 curves are quantiles, not confidence intervals.',
       'rb-throughput-production':'Observational production allocations, excluding pilot and Qwen-judge calls. x is time-average provider concurrency from request start/end intervals; y is all known completion tokens / full first-start to last-end window. Open markers indicate unknown usage, hence lower bounds. Workloads differ across allocations, so this is not an additional controlled concurrency sweep. Right panel compares configured request ceilings with observed peaks: 128 vs 80 and 512 vs 158.',
       'rb-observed-concurrency':'Provider requests in flight reconstructed exactly from recorded closed intervals in the six bulk allocations with ≥5,000 provider attempts. Pilot and judge calls excluded. Lines are aligned separately to each allocation’s first production request. All allocations, including tail/recovery, are retained in throughput-production.csv.',
-      'study-dimension-ratings':f'Current {hs["submitted"]}/{hs["target"]} submitted-review snapshot; paired-item counts by dimension {paired_counts}, alongside frozen Gemini and Qwen judgments. Item means are averaged across available problems. Error bars are descriptive SD across problems, not confidence intervals. Missing human cells are not zero.',
-      'study-agreement':f'Ordinal alpha from the verified submitted-review export; paired-item counts by rubric dimension {paired_counts}. Human–LLM Spearman rho uses the same two-human hypothesis cohort and is independently recomputed from exact-item means. N/A denotes constant LLM ratings, not missing judgments. Exact constants and cohorts are in data/agreement-diagnostics.csv. Reviewer-level ratings are not in this bundle; alpha is plotted from the hash-verified statistical export without truncating negative estimates.',
-      'study-overall-ratings':f'Overall ratings require five dimensions within a complete review, then average assessable reviewers by exact hypothesis. The left panel uses the same hypotheses across evaluator sources within each condition, with n shown; the right panel uses paired C0/condition problems. SD is descriptive. Human coverage is {hs["submitted"]}/{hs["target"]} submitted reviews.',
-      'study-quality-cost-all-evaluators':f'Same {n_common} complete problems across all five conditions and all three evaluator sources. Recorded condition-synthesis token costs are incremental beyond shared native generation and are lower bounds (open markers). Error bars are SD across these {n_common} problems.'
+      'study-dimension-ratings':f'Current {hs["submitted"]} submitted Human reviews across {hs.get("n_hypotheses",25)} hypotheses; paired-item counts by dimension {paired_counts}, alongside frozen Gemini and Qwen judgments. Item means are averaged across available problems. Error bars are descriptive SD across problems, not confidence intervals. Missing human cells are not zero.',
+      'study-agreement':f'Ordinal alpha from the verified submitted-review export; paired-item counts by rubric dimension {paired_counts}. Human–LLM Spearman rho uses the hypothesis cohort with at least two assessable Humans, averaging all available Human ratings and is independently recomputed from exact-item means. N/A denotes constant LLM ratings, not missing judgments. Exact constants and cohorts are in data/agreement-diagnostics.csv. Reviewer-level ratings are not in this bundle; alpha is plotted from the hash-verified statistical export without truncating negative estimates.',
+      'study-overall-ratings':f'Overall ratings require five dimensions within a complete review, then average assessable reviewers by exact hypothesis. The left panel uses the same hypotheses across evaluator sources within each condition, with n shown; the right panel uses paired C0/condition problems. SD is descriptive. Human coverage is {hs["submitted"]} submitted Human reviews across {hs.get("n_hypotheses",25)} hypotheses.',
+      'study-quality-cost-all-evaluators':f'Same {n_common} complete problems across all five conditions and all three evaluator sources. Recorded condition-synthesis token costs are incremental beyond shared native generation and use the recorded CSV integers. Error bars are SD across these {n_common} problems.'
     }
     for s in SOURCES:
         captions['study-differences-'+s.lower()]='Per-problem paired changes from C0 for '+s+' across the five rubric dimensions. Lines represent actual matched problems; missing pairs are absent. There are at most five independent problem clusters; no significance tests are implied.'
-        captions['study-quality-cost-'+s.lower()]='Same complete problem cohort across all five conditions within '+s+': n='+n_source[s]+'. Exact scientific-projection cohort and unique resource-cell keys bind costs to reviewed outputs. All recorded costs are lower bounds, not assumed-complete totals. Error bars show across-problem SD.'
+        captions['study-quality-cost-'+s.lower()]='Same complete problem cohort across all five conditions within '+s+': n='+n_source[s]+'. Exact scientific-projection cohort and unique resource-cell keys bind costs to reviewed outputs. Recorded community tokens come directly from the resource CSV. Error bars show across-problem SD.'
     aliases={'rb-native-disciplines-annular':'rb-native-disciplines-radar'}
     for alias,target in aliases.items():
         if target not in FIGURES:continue
@@ -469,7 +529,7 @@ Original reference: https://aclanthology.org/2026.findings-acl.644.pdf (Sections
 
 - figures/: every figure in PDF and PNG, including all previous figure families and the requested throughput, replacement discipline radar, overall human/LLM quality, and quality-versus-cost panels.
 - tables/researchbench_results.tex: compact single-column table using HR@15, HR@3, matched scores, paper pairwise ranking accuracy, and disagreement.
-- tables/expert_results.tex: current 35-review table, keeping actual coverage and undefined estimates.
+- tables/expert_results.tex: table using all submitted Human reviews, with actual coverage and undefined estimates.
 - data/: every plotted derived numeric dataset, source statistical exports, bootstrap comparisons, costs/binding proof, and production timing summaries.
 - FIGURE_INDEX.csv and CAPTIONS.txt: complete figure list, definitions, cohorts, uncertainty, and limitations.
 - manifest.json: verified input archive and output hashes, code hashes, software versions, seeds, and audit notes.
