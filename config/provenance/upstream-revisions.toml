@@ -1,0 +1,24 @@
+# Upstream checkout revisions verified on 2026-12-06.
+# Experiment-specific overlays require separate manifests.
+
+[cosci]
+repository = "https://github.com/Kaimen-Inc/Co-Scientist.git"
+revision = "cef5bcfec8820865855593b437a941005a9f961a"
+checkout_modified = true
+modified_tracked_files = 5
+untracked_files = 2
+local_patch_bytes = 6326
+
+[robin]
+repository = "https://github.com/Future-House/robin.git"
+revision = "4a5cce310f3bc7663a67117db88af43b84733ffe"
+checkout_modified = false
+
+[sakana]
+repository = "https://github.com/SakanaAI/AI-Scientist-v2.git"
+revision = "96bd51617cfdbb494a9fc283af00fe090edfae48"
+checkout_modified = false
+
+[glimmer]
+model = "Muse-Glimmer-30B"
+historical_revision = "a4e59da52a7bc87ae7251dd5545c0dd437c44b68"
