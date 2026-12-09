@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MERIT · Research Workspace</title>
+  <meta name="description" content="MERIT Research Workspace — community co-scientists, open science, and managed Perlmutter execution.">
+  <link rel="stylesheet" href="/workspace/assets/workspace.css?v=logos5">
+  <script defer src="/workspace/assets/workspace.js?v=assets2"></script>
+  <script defer src="/workspace/assets/demo_ba2zrnbo6.js?v=assets2"></script>
+</head>
+<body class="merit-cleanup-v1">
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="MERIT Research Workspace home">
+      <span class="brand-symbol"><span class="brand-orbit">✳︎</span></span>
+      <span><strong>MERIT</strong></span>
+    </a>
+    <a class="new-research" href="/#configure"><span aria-hidden="true">+</span> New research</a>
+    <section class="history-block" aria-label="Your saved research and conversations">
+  <div class="pilot-drafts">
+    <div class="pilot-drafts-head">
+      <strong>Recent research</strong>
+      <button type="button" id="reloadDrafts" disabled>Refresh</button>
+    </div>
+    <div id="completedExample" aria-label="Completed research example">
+      <button id="meritDemoBa2ZrNbO6Btn" type="button">
+        <strong>COMPLETED · C3 · Ba2ZrNbO6</strong>
+        <span>Open completed run · saved example</span>
+      </button>
+      <p class="completed-example-note">No sign-in required</p>
+    </div>
+    <div id="recentDrafts" aria-live="polite">Sign in to view saved drafts.</div>
+  </div>
+    </section>
+    <div class="sidebar-spacer"></div>
+    <div class="side-footer"><span class="side-status-dot"></span> FORUM-AI / NERSC PERLMUTTER<br><small>Experimental scientific infrastructure</small></div>
+  </aside>
+
+  <main class="main-content" id="overview">
+    <header class="topbar">
+      <div class="topbar-left"><div class="breadcrumb">Research workspace</div>
+        <details class="section-navigation" id="sectionNavigation">
+          <summary>Jump to section</summary>
+          <div class="section-popover"><nav class="section-menu" aria-label="Workspace sections">
+      <a href="#overview" class="nav-link active"><span>◫</span> Overview</a>
+      <a href="#configure" class="nav-link"><span>☷</span> New research run</a>
+      <a href="#dialogue" class="nav-link"><span>◌</span> Community dialogue</a>
+      <a href="#progress" class="nav-link"><span>↗</span> Execution details</a>
+      <a href="#meritFullPipeline" class="nav-link"><span>⟡</span> Six milestones</a>
+    </nav>
+            <nav class="tool-menu" aria-label="Other research tools">
+              <a href="/review">Expert review</a>
+              <a href="/scientist-console-v5.html">Compute console</a>
+              <a href="/api/workspace/v1/live-v113/ui">Live research pilot</a>
+            </nav>
+          </div>
+        </details>
+      </div>
+      <div class="topbar-right"><span class="profile-name" id="identityName">Researcher</span></div>
+    </header>
+    <section class="hero">
+      <div class="hero-grid">
+        <h1>Scientific discovery<br><em>with AI co-scientists</em></h1>
+        <p>Bring independent co-scientists and human researchers into one conversation, grounded in shared scientific evidence.</p>
+      </div>
+    </section>
+
+    <div class="content-width">
+
+<section class="merit-partners" aria-label="Program and collaborating laboratories">
+  <div class="merit-partners-heading"><span>RESEARCH PROGRAM &amp; COLLABORATORS</span><small>FORUM-AI · DOE Genesis Mission</small></div>
+  <div class="merit-partner-grid">
+    <a class="merit-partner merit-partner-primary" href="https://forum-ai.lbl.gov/" target="_blank" rel="noopener noreferrer"><img class="forum-ai-logo" src="/workspace/assets/forum-ai-logo.png?v=forum4" alt="FORUM-AI logo" width="126" height="104"><span class="merit-partner-meta">Primary research program<br>Supporting the Genesis Mission</span></a>
+    <a class="merit-partner merit-partner-genesis" href="https://genesis.energy.gov/" target="_blank" rel="noopener noreferrer"><span class="merit-partner-graphic" aria-hidden="true">◎</span><span><strong>Genesis Mission</strong><small>U.S. Department of Energy</small></span></a>
+    <a class="merit-partner" href="https://www.ornl.gov/" target="_blank" rel="noopener noreferrer"><img class="merit-partner-logo" loading="lazy" referrerpolicy="no-referrer" src="https://www.energy.gov/sites/default/files/styles/full_article_width/public/2017/12/f46/OakRidgeNationalLaboratory_0.png?itok=VJBikCzy" alt="Oak Ridge National Laboratory logo"><span class="merit-partner-text">Oak Ridge National Laboratory</span></a>
+    <a class="merit-partner" href="https://www.lbl.gov/" target="_blank" rel="noopener noreferrer"><img class="merit-partner-logo" loading="lazy" referrerpolicy="no-referrer" src="https://elements.lbl.gov/wp-content/uploads/2025/06/221107_Berkeley-Lab-Logo_703x469.png" alt="Lawrence Berkeley National Laboratory logo"><span class="merit-partner-text">Lawrence Berkeley National Laboratory</span></a>
+    <a class="merit-partner merit-partner-mit" href="https://www.mit.edu/" target="_blank" rel="noopener noreferrer"><img class="merit-partner-logo" src="/workspace/assets/mit-logo.svg?v=assets2" width="78" height="41" alt="MIT logo" loading="lazy"><span><strong>Massachusetts Institute of Technology</strong></span></a>
+  </div>
+</section>
+
+      
+<section class="pilot-access" id="researchAccess" aria-label="Research account">
+  <div class="pilot-heading">
+    <div>
+      <div class="eyebrow muted">RESEARCH ACCOUNT</div>
+      <h2>Research account</h2>
+      <p>Sign in through Globus with your NERSC-linked identity. Compute requires separate project approval.</p>
+    </div>
+    <span class="pilot-state" id="sessionStatus" role="status" aria-live="polite">Checking session…</span>
+  </div>
+  <div class="pilot-controls">
+    <a id="meritGlobusLogin" class="primary-button" href="/api/workspace/v1/auth/globus/login">Sign in with NERSC / Globus</a>
+    <button type="button" id="workspaceLogout" hidden>Sign out of MERIT</button>
+    <span id="sessionNote">Globus and NERSC may remember your sign-in after you sign out of MERIT.</span>
+  </div>
+  <p class="pilot-warning">Signing in does not authorize GPU spending. Approved operators confirm each compute allocation separately.</p>
+</section>
+
+<section class="section configure-section" id="configure">
+        <div class="section-heading"><div><div class="eyebrow muted">01 / EXECUTION</div><h2>New investigation</h2><p>One scientific workspace, two ways to use Perlmutter.</p></div><span class="readout">NO GPU ALLOCATED</span></div>
+        <div class="mode-grid" role="radiogroup" aria-label="Execution mode">
+          <button type="button" class="mode-card selected" data-mode="warm_session" role="radio" aria-checked="true">
+            <div class="mode-top"><span class="mode-icon">◉</span><span class="mode-label">INTERACTIVE</span></div>
+            <h3>Warm GPU session</h3><p>Allocate GPUs, load Muse-Glimmer once, and keep a live model available throughout the scientific dialogue.</p>
+            <div class="mode-meta"><span>2 or 4 hours</span><span>Human + AI collaboration</span></div><span class="mode-check">✓</span>
+          </button>
+          <button type="button" class="mode-card" data-mode="queued_job" role="radio" aria-checked="false">
+            <div class="mode-top"><span class="mode-icon">▤</span><span class="mode-label">ASYNCHRONOUS</span></div>
+            <h3>Submit batch job</h3><p>Queue a bounded reproducible workload. Track Slurm status and retrieve completed results without an open session.</p>
+            <div class="mode-meta"><span>Finite workload</span><span>Versioned artifacts</span></div><span class="mode-check">✓</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="section" id="profileSection">
+        <div class="section-heading"><div><div class="eyebrow muted">02 / SCIENCE</div><h2>Research question and settings</h2></div></div>
+        <div class="form-layout">
+          <div class="form-main">
+            <div hidden aria-hidden="true">
+              <select id="profile" tabindex="-1"><option value="open_science" selected>Open Science</option></select>
+              <p id="profileNote"></p>
+            </div>
+            <div id="questionGroup"><label class="field-label" for="question">Scientific question <span class="required">*</span></label><textarea id="question" rows="4" maxlength="6000" placeholder="What scientific problem should your community investigate?"></textarea><div class="input-footer"><span>Grounding and hypotheses will preserve citations and provenance.</span><span id="questionCount">0 / 6000</span></div></div>
+            <div class="three-cols">
+              <div><label class="field-label" for="community">Communication protocol</label><div class="select-wrap"><select id="community"><option value="C0" selected>C0 · Independent</option><option value="C1">C1 · Cross-review</option><option value="C2">C2 · Debate</option><option value="C3">C3 · Evolution</option><option value="C4">C4 · Full Community</option></select></div></div>
+              <div><label class="field-label" for="gpus">GPU allocation</label><div class="select-wrap"><select id="gpus"><option value="2" selected>2 × A100</option><option value="4">4 × A100</option></select></div></div>
+              <div><label class="field-label" for="duration">Walltime</label><div class="select-wrap"><select id="duration"><option value="2" selected>2 hours</option><option value="4">4 hours</option></select></div></div>
+            </div>
+            <div class="toggles"><label class="toggle-row" for="humanEnabled"><span><strong>Human in the loop</strong><small>Contribute critiques, evidence and revisions during dialogue.</small></span><span class="switch"><input type="checkbox" id="humanEnabled" checked><span class="switch-track"></span></span></label></div>
+            <div class="protocol-explainer"><span class="protocol-flag">CURRENT PROTOCOL</span><span id="protocolDescription">Planning, evidence exchange, debate, iterative revisions and synthesis.</span></div>
+          </div>
+          <aside class="summary-card"><div class="summary-eyebrow">RUN SUMMARY</div><h3>Your configuration</h3><div class="summary-metric"><span>Execution</span><strong id="sumMode">Warm session</strong></div><div class="summary-metric" hidden><span>Research</span><strong id="sumProfile">Open Science</strong></div><div class="summary-metric"><span>Community</span><strong id="sumCommunity">Full Community · C4</strong></div><div class="summary-metric"><span>Resources</span><strong id="sumResources">4 A100 · 2h</strong></div><div class="summary-metric"><span>Human expert</span><strong id="sumHuman">Enabled</strong></div><div class="summary-divider"></div><div class="summary-foot"><span class="neutral-dot"></span><span id="identityLabel">Compute identity not yet verified</span></div><button class="primary-button" type="button" id="prepareButton">Prepare run <span>→</span></button><p class="summary-disclaimer" id="submissionNote">Staging mode: preparing a draft never submits to Slurm.</p></aside>
+        </div>
+      </section>
+      <section class="section workflow-section" id="progress">
+        <div class="section-heading"><div><div class="eyebrow muted">03 / EXECUTION STATUS</div><h2>Run status</h2><p>Inspect execution details and the six research milestones below.</p></div><span class="run-state-pill" id="runStatePill">NOT STARTED</span></div>
+        <details class="execution-details"><summary>Execution details</summary>
+        <div class="progress-track" id="stageTrack"><div class="progress-step"><span>01</span><strong>Prepare</strong><small>Validation</small></div><div class="progress-step"><span>02</span><strong>Queue</strong><small>SFAPI / Slurm</small></div><div class="progress-step"><span>03</span><strong>Serve</strong><small>Glimmer readiness</small></div><div class="progress-step"><span>04</span><strong>Dialogue</strong><small>Scientific exchange</small></div><div class="progress-step"><span>05</span><strong>Finalize</strong><small>Versioned result</small></div></div>
+        <div class="run-banner" id="runBanner"><span class="banner-icon">◌</span><div><strong>No active run</strong><p>Prepare a research run to create its saved record.</p></div><span class="banner-meta" id="runIdView">—</span></div>
+        </details>
+      </section>
+      <section class="section dialogue-section" id="dialogue">
+        <div class="section-heading"><div><div class="eyebrow muted">04 / COMMUNITY</div><h2>Research conversation</h2><p>Human feedback and co-scientist dialogue, with explicit stage provenance.</p></div><span class="readout">HUMAN + AI</span></div>
+        <div class="dialogue-grid">
+          <div class="discussion-panel"><div class="panel-head"><div><strong>Scientific dialogue</strong><span class="panel-sub" id="dialogueStatus">No conversation loaded</span></div><span class="small-tag">VERSIONED THREAD</span></div><div class="message-list" id="messageList"><div class="empty-conversation"><div class="empty-mark">◎</div><strong>A space for collaborative science</strong><p>When a run starts, agent critiques, rebuttals, revisions and human contributions will appear here. This staging screen does not fabricate model outputs.</p></div></div><form id="messageForm" class="message-form"><label class="sr-only" for="messageContent">Human scientific contribution</label><textarea rows="2" id="messageContent" placeholder="Add a critique, evidence request or scientific observation…" disabled></textarea><div class="message-footer"><select id="messageType" aria-label="Human message type"><option value="comment">Comment</option><option value="critique">Critique</option><option value="evidence_request">Evidence request</option><option value="revision_request">Request revision</option></select><button type="submit" id="sendMessage" disabled>Post to thread</button></div></form></div>
+          <aside class="agents-panel"><div class="panel-head"><strong>Co-scientist community</strong><span class="small-tag">4 NATIVE SYSTEMS</span></div><div class="agent-card"><span class="agent-avatar">D</span><div><strong>Direct</strong><small>Independent proposal</small></div><span class="agent-state">IDLE</span></div><div class="agent-card"><span class="agent-avatar">C</span><div><strong>CoSci</strong><small>Scientific ideation</small></div><span class="agent-state">IDLE</span></div><div class="agent-card"><span class="agent-avatar">R</span><div><strong>Robin</strong><small>Agentic investigation</small></div><span class="agent-state">IDLE</span></div><div class="agent-card"><span class="agent-avatar">S</span><div><strong>Sakana</strong><small>Search and refinement</small></div><span class="agent-state">IDLE</span></div><div class="agent-note"><strong>Research integrity</strong><p>Framework identities stay in restricted provenance. Peer-review prompts use anonymized aliases.</p></div></aside>
+        </div>
+      </section>
+      <footer class="footer">MERIT · Multi-Agent Evidence-Grounded Research and Integrated Testing <span>Compute allocations require explicit approval</span></footer>
+    </div>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+
+</body>
+</html>
