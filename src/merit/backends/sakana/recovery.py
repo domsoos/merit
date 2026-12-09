@@ -1,6 +1,7 @@
 """Bounded recovery for truncated native Sakana expansions."""
 
 import json
+import os
 import time
 import urllib.request
 
@@ -17,7 +18,9 @@ def expansion_budget(client, prompt_tokens, native_cap, api_key):
 
     request = urllib.request.Request(
         client.base_url.rstrip("/") + "/models",
-        headers={"Authorization": "Bearer " + api_key},
+    )
+    request.add_unredirected_header(
+        "Authorization", "Bearer " + api_key
     )
 
     with urllib.request.urlopen(
@@ -63,6 +66,9 @@ def chat_with_recovery(
     seed,
     api_key,
 ):
+    if api_key != resolve_api_key(client.base_url):
+        raise ValueError("MODEL_CREDENTIAL_MISMATCH")
+
     request_cap = max_tokens
     context_limit = None
 
@@ -82,9 +88,12 @@ def chat_with_recovery(
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": "Bearer " + api_key,
             },
             method="POST",
+        )
+
+        request.add_unredirected_header(
+            "Authorization", "Bearer " + api_key
         )
 
         started = time.perf_counter()
@@ -188,3 +197,39 @@ def chat_with_recovery(
                 raise
 
     raise RuntimeError("SAKANA_RESPONSE_RETRY_EXHAUSTED")
+
+
+def resolve_api_key(base_url=None):
+    """Resolve a credential bound to the allocation-local model."""
+    from merit.backends.native_auth import _request_key
+
+    canonical = os.environ.get("MERIT_OPENAI_API_KEY")
+
+    configured = {
+        value for value in (
+            canonical,
+            os.environ.get("MERIT_LIVE_API_KEY"),
+            os.environ.get("MERIT_SAKANA_API_KEY"),
+        )
+        if value
+    }
+
+    if len(configured) > 1:
+        raise ValueError("CONFLICTING_MODEL_CREDENTIALS")
+
+    if not configured:
+        return "merit-local"
+
+    if not canonical:
+        raise ValueError("CANONICAL_MODEL_CREDENTIAL_REQUIRED")
+
+    target = base_url or os.environ.get(
+        "MERIT_OPENAI_BASE_URL", ""
+    )
+
+    key = _request_key(target)
+
+    if key is None:
+        raise ValueError("MODEL_CREDENTIAL_ORIGIN_MISMATCH")
+
+    return key

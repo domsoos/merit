@@ -51,3 +51,21 @@ def bind_research_package(repo):
             )
 
     return importlib.import_module("merit.research.session")
+
+
+def native_session_environment(environment, api_key):
+    """Bind an isolated native environment to its model session."""
+    if not isinstance(api_key, str) or not api_key.strip():
+        raise ValueError("MODEL_SESSION_CREDENTIAL_REQUIRED")
+
+    result = dict(environment)
+
+    override = result.get("MERIT_SAKANA_API_KEY")
+
+    if override and override != api_key:
+        raise ValueError("CONFLICTING_MODEL_CREDENTIALS")
+
+    result["MERIT_OPENAI_API_KEY"] = api_key
+    result["MERIT_LIVE_API_KEY"] = api_key
+
+    return result

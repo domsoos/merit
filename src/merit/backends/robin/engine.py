@@ -1,4 +1,5 @@
 from __future__ import annotations
+from merit.backends.native_auth import model_config as _merit_robin_model_config_v29
 
 import asyncio
 import contextvars
@@ -130,7 +131,7 @@ def build_client(
         "model_list": [
             {
                 "model_name": model,
-                "litellm_params": {
+                "litellm_params": _merit_robin_model_config_v29({
                     "model": f"openai/{model}",
                     "api_key": "merit-local",
                     "api_base": base_url.rstrip("/"),
@@ -138,7 +139,7 @@ def build_client(
                     "temperature": 0.2,
                     "max_tokens": 4096,
                     "seed": SEED,
-                },
+                }),
             }
         ]
     }

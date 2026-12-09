@@ -58,7 +58,10 @@ class RecoveryTests(unittest.TestCase):
             os.environ,
             {
                 "MERIT_SAKANA_RECOVERY": "1",
-                "MERIT_SAKANA_API_KEY": "fixture-key",
+                "MERIT_SAKANA_API_KEY": "a" * 64,
+                "MERIT_OPENAI_API_KEY": "a" * 64,
+                "MERIT_OPENAI_BASE_URL":
+                    "http://127.0.0.1:9999/v1",
             },
         )
 

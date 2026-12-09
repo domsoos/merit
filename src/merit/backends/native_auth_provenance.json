@@ -1,0 +1,21 @@
+{
+  "authentication_source_sha256": "431e37f2e7125c436de8fee1f8a15f78af36cfe5b1140dabff8c2e880052d346",
+  "authentication_source": "merit_native_auth_v29.py",
+  "merged_engine_source_sha256": {
+    "robin": "f5d0e231c28aa3e43fc798ea1803fdbc628b4a082fd91c55a7996cf6249680ac",
+    "sakana": "d47404d4f394389fe6e8721d6be491dc6dd4654ab2f7d0b24928e8e64f23eb7a"
+  },
+  "adaptations": [
+    "Canonical package import for authentication",
+    "Use session credential for Sakana recovery",
+    "Reject conflicting session credentials",
+    "Standardize live session credential binding across legacy and recovery inference",
+    "Unify session credential encoding and preserve allocation-local endpoint validation for recovery"
+  ],
+  "canonical_source_sha256": {
+    "src/merit/backends/native_auth.py": "431e37f2e7125c436de8fee1f8a15f78af36cfe5b1140dabff8c2e880052d346",
+    "src/merit/backends/robin/engine.py": "54809421b6b36feb2f572d3c4bc85aa5bd44ef99c11c193bc1933b3116703a85",
+    "src/merit/backends/sakana/engine.py": "67e0be50b4f42c95cb3f60c9f344aa5026802ccc84681947ea917bbb94e46a36",
+    "src/merit/backends/sakana/recovery.py": "db4b011a826b4adef49750ab5bda266bd209e72f9bb6b757e0698f37f8ac6543"
+  }
+}

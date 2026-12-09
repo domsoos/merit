@@ -1,4 +1,5 @@
 from __future__ import annotations
+from merit.backends.native_auth import model_request as _merit_request_v29
 
 import json
 import math
@@ -91,7 +92,7 @@ class LocalOpenAIClient:
         import os
 
         if os.environ.get("MERIT_SAKANA_RECOVERY") == "1":
-            from .recovery import chat_with_recovery
+            from .recovery import chat_with_recovery, resolve_api_key
 
             return chat_with_recovery(
                 self,
@@ -102,9 +103,7 @@ class LocalOpenAIClient:
                 node_id=node_id,
                 parser=extract_json,
                 seed=SEED,
-                api_key=os.environ.get(
-                    "MERIT_SAKANA_API_KEY", "merit-local"
-                ),
+                api_key=resolve_api_key(self.base_url),
             )
 
         self.call_index += 1
@@ -124,22 +123,7 @@ class LocalOpenAIClient:
             payload
         ).encode("utf-8")
 
-        req = urllib.request.Request(
-            (
-                self.base_url
-                + "/chat/completions"
-            ),
-            data=body,
-            headers={
-                "Content-Type": (
-                    "application/json"
-                ),
-                "Authorization": (
-                    "Bearer merit-local"
-                ),
-            },
-            method="POST",
-        )
+        req = _merit_request_v29(urllib.request.Request, self.base_url + '/chat/completions', data=body, headers={'Content-Type': 'application/json', 'Authorization': 'Bearer merit-local'}, method='POST')
 
         started = time.perf_counter()
 

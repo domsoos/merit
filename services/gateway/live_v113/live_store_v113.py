@@ -99,7 +99,7 @@ def start(root,record,user,request_id,model):
         write(folder/'manifest.json',manifest)
         write(folder/'queue.json',{'turns':[]})
         write(folder/'control.json',{'stop_requested':False})
-        write(folder/'api-key.json',{'key':secrets.token_urlsafe(32)})
+        write(folder/'api-key.json',{'key':secrets.token_hex(32)})
         write(folder/'science.json',{'state':'QUEUED','all_four_native_outputs':False,'community_executed':False})
         write(folder/'status.json',{'state':'QUEUED','created':time.time()})
         os.rename(folder,destination)

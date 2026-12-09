@@ -63,7 +63,7 @@ def main():
         str(integration_repo/'src'),
         str(repo/'src'),
     ]
-    from runtime_bindings import bind_research_package
+    from runtime_bindings import bind_research_package, native_session_environment
     canonical_session=bind_research_package(integration_repo)
     from merit.research.execution import validate_restored_revision
     if not Path(canonical_session.__file__).resolve().is_relative_to(integration_repo.resolve()):
@@ -83,6 +83,7 @@ def main():
         glimmer,science=original_role(dict(env,CUDA_VISIBLE_DEVICES=','.join(devices[:2])),base_url=base_url,api_key=api_key)
         glimmer.update(CUDA_VISIBLE_DEVICES=','.join(devices[:2]),MERIT_LIVE_API_KEY=api_key)
         science.update(CUDA_VISIBLE_DEVICES=','.join(devices[2:]))
+        science=native_session_environment(science,api_key)
         return glimmer,science
 
     original.role_environments=roles
