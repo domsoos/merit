@@ -1,0 +1,10 @@
+{
+  "historical_stage": "live-v113-eux9fr13",
+  "original_sha256": "7c11a121b99675ac3680e09945225587dfa71d813872c1d061964456fd669911",
+  "integrated_sha256": "eae253a77b73cfde2c5be6775f9a6410ac549034c56fa5438a46ff17770407d5",
+  "adaptations": [
+    "Load the canonical scientific research package",
+    "Use the canonical community execution mixin",
+    "Validate persisted scientific revisions on restore"
+  ]
+}
