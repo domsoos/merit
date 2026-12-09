@@ -63,7 +63,8 @@ def main():
         str(integration_repo/'src'),
         str(repo/'src'),
     ]
-    from merit.research import session as canonical_session
+    from runtime_bindings import bind_research_package
+    canonical_session=bind_research_package(integration_repo)
     from merit.research.execution import validate_restored_revision
     if not Path(canonical_session.__file__).resolve().is_relative_to(integration_repo.resolve()):
         raise SystemExit('Canonical research package not loaded')
