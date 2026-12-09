@@ -142,12 +142,26 @@ and element; rejected_elements also needs reason. JSON only.'''
 
 
 def review_prompt(goal: str, proposals: str, evidence: str, alias: str) -> str:
-    return ("RESEARCH GOAL\n" + goal + "\n\nFROZEN EVIDENCE\n" + (evidence or "[not supplied]")
-            + "\n\nANONYMOUS PROPOSALS\n" + proposals + "\n\nFOCUS PROPOSAL\n" + alias + '''
-Return JSON with focus_alias, summary, physical_plausibility, mechanism_quality,
-specificity, falsifiability, experimental_feasibility (scores 1--5), strengths,
-weaknesses, recommended_elements_to_keep, concerns, comparative_notes.
-Lists for those last five fields. JSON only.''')
+    if alias not in ("A", "B", "C", "D"):
+        raise ValueError("INVALID_REVIEW_FOCUS_ALIAS")
+
+    return (
+        "RESEARCH GOAL\n" + goal
+        + "\n\nFROZEN EVIDENCE\n" + (evidence or "[not supplied]")
+        + "\n\nANONYMOUS PROPOSALS\n" + proposals
+        + "\n\nASSIGNED FOCUS PROPOSAL\n" + alias
+        + "\n\nSTRICT REVIEW ASSIGNMENT\n"
+        + f"Review PROPOSAL {alias} specifically. "
+        + "The other proposals are supplied only for comparative context.\n"
+        + f'The JSON property "focus_alias" MUST be exactly "{alias}".\n'
+        + "Do not substitute the alias of a proposal you consider better.\n"
+        + "Return a single JSON object containing: focus_alias, summary, "
+        + "physical_plausibility, mechanism_quality, specificity, "
+        + "falsifiability, experimental_feasibility, strengths, weaknesses, "
+        + "recommended_elements_to_keep, concerns, comparative_notes.\n"
+        + "Scores must be integers from 1 to 5. "
+        + "The last five fields must be lists. JSON only."
+    )
 
 
 def fake_answer(stage: str, alias: str | None) -> dict[str, Any]:
@@ -182,6 +196,22 @@ def chat_call(*, stage: str, alias: str | None, system: str, user: str,
     if not choices:
         raise ValueError("MODEL_NO_CHOICES")
     content = choices[0].get("message", {}).get("content")
+    capture_root = __import__("os").environ.get("MERIT_ABLATION_CAPTURE_DIR")
+    if capture_root and stage == "review":
+        capture_dir = Path(capture_root)
+        capture_dir.mkdir(parents=True, exist_ok=True)
+        write_json(
+            capture_dir / f"review-{alias}-{time.time_ns()}-http.json",
+            {
+                "stage": stage,
+                "expected_alias": alias,
+                "max_tokens": max_tokens,
+                "finish_reason": choices[0].get("finish_reason"),
+                "content": content,
+                "usage": decoded.get("usage"),
+                "model": model,
+            },
+        )
     if not isinstance(content, str):
         raise ValueError("MODEL_NO_TEXT_CONTENT")
     return parse_json_object(content), decoded.get("usage") or {}
@@ -284,7 +314,20 @@ def run(argv: list[str] | None = None) -> int:
                     item, usage = chat_call(stage="review", alias=alias, system=REVIEW_SYSTEM,
                          user=review_prompt(goal, proposals, evidence, alias), backend=args.backend,
                          base_url=args.base_url, model=args.model, seed=700+n,
-                         temperature=0.2, max_tokens=2500, timeout=args.timeout)
+                         temperature=0.2, max_tokens=4096, timeout=args.timeout)
+                    write_json(
+                        destination / f"review-{alias}-raw.json",
+                        {
+                            "expected_focus_alias": alias,
+                            "returned_focus_alias": (
+                                item.get("focus_alias")
+                                if isinstance(item, dict) else None
+                            ),
+                            "model_output": item,
+                            "usage": usage,
+                            "model_revision": args.model_revision,
+                        },
+                    )
                     validate_review(item, alias)
                     reviews.append(item)
                     telemetry.append({"stage": "review", "focus_alias": alias,

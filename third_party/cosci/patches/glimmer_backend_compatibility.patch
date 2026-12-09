@@ -1,0 +1,138 @@
+diff --git a/co_scientist/agents/generation.py b/co_scientist/agents/generation.py
+index b3ce83c..d7dcbc0 100644
+--- a/co_scientist/agents/generation.py
++++ b/co_scientist/agents/generation.py
+@@ -106,7 +106,7 @@ class GenerationAgent(BaseAgent):
+             # + outcomes + novelty + citations) is large; verbose / reasoning
+             # models overran the old 4096 cap mid-JSON, so the arguments string
+             # was truncated and unparseable. 8192 leaves room to complete it.
+-            max_output_tokens=8192,
++            max_output_tokens=4096,
+         )
+         ctx = CallContext(
+             session_id=task.session_id, task_id=task.id,
+diff --git a/co_scientist/agents/metareview.py b/co_scientist/agents/metareview.py
+index bd485b6..9a3103e 100644
+--- a/co_scientist/agents/metareview.py
++++ b/co_scientist/agents/metareview.py
+@@ -297,7 +297,7 @@ class MetaReviewAgent(BaseAgent):
+             user_blocks=[CachedBlock(prompt, cache=False)],
+             tools=[],            # No tools — write the markdown directly
+             tool_choice=None,
+-            max_output_tokens=8192,
++            max_output_tokens=4096,
+         )
+         ctx = CallContext(
+             session_id=session.id, task_id=task.id,
+diff --git a/co_scientist/agents/supervisor.py b/co_scientist/agents/supervisor.py
+index 73c1e4e..427a1eb 100644
+--- a/co_scientist/agents/supervisor.py
++++ b/co_scientist/agents/supervisor.py
+@@ -196,11 +196,16 @@ class Supervisor:
+         r = route(self.cfg, "parse_goal", None)
+         spec = AgentCallSpec(
+             route=r,
+-            system_blocks=[CachedBlock("You parse research goals into structured plans.", cache=True)],
++            system_blocks=[CachedBlock(
++                "You parse research goals into structured plans. "
++                "You MUST finish by calling record_research_plan. "
++                "Do not return a prose-only final answer.",
++                cache=True,
++            )],
+             user_blocks=[CachedBlock(prompt, cache=False)],
+             tools=[RECORD_RESEARCH_PLAN_TOOL],
+             tool_choice={"type": "tool", "name": "record_research_plan"},
+-            max_output_tokens=1024,
++            max_output_tokens=2048,
+         )
+         ctx = CallContext(
+             session_id=session.id, task_id=None,
+diff --git a/co_scientist/llm/openai_client.py b/co_scientist/llm/openai_client.py
+index 2210a3f..279a51e 100644
+--- a/co_scientist/llm/openai_client.py
++++ b/co_scientist/llm/openai_client.py
+@@ -231,6 +231,41 @@ class OpenAIClient:
+             ),
+         )
+ 
++        # Muse Glimmer / vLLM compatibility:
++        #
++        # Some OpenAI-compatible endpoints do not reliably honor the
++        # named-function form of tool_choice. Muse Glimmer has been observed
++        # selecting a different available tool even when a specific recording
++        # function was requested.
++        #
++        # For a forced tool on our local Muse backend, expose only that
++        # function and require a tool call. With exactly one available tool,
++        # this is semantically equivalent to forcing the named function while
++        # remaining robust to the endpoint's tool-choice behavior.
++        if (
++            self._compat_mode
++            and spec.route.model == "muse-glimmer"
++            and spec.tool_choice is not None
++            and spec.tool_choice.get("type") == "tool"
++            and spec.tool_choice.get("name")
++        ):
++            target = str(spec.tool_choice["name"])
++
++            target_tools = [
++                tool
++                for tool in request.get("tools", [])
++                if tool.get("type") == "function"
++                and tool.get("function", {}).get("name") == target
++            ]
++
++            if not target_tools:
++                raise RuntimeError(
++                    f"forced tool {target!r} is not present in request tools"
++                )
++
++            request["tools"] = target_tools
++            request["tool_choice"] = "required"
++
+         # Estimate + admit (same accounting as AnthropicClient).
+         est_in = est_input_tokens or _rough_token_count(spec)
+         est_out = spec.max_output_tokens
+diff --git a/co_scientist/llm/tool_loop.py b/co_scientist/llm/tool_loop.py
+index 40738f8..43c575c 100644
+--- a/co_scientist/llm/tool_loop.py
++++ b/co_scientist/llm/tool_loop.py
+@@ -166,8 +166,20 @@ async def _run_driven(
+         # the model commits instead of burning its last turn on another search.
+         call_spec = current_spec
+         if force_terminal_tool and iterations == max_iters:
+-            call_spec = _respec(
+-                current_spec, tool_choice={"type": "tool", "name": force_terminal_tool}
++            # Final commit turn:
++            #
++            # Some models (notably Muse Glimmer) can continue emitting tools
++            # from the accumulated search transcript even when those tools are
++            # no longer registered. Rebuild the terminal turn from the
++            # ORIGINAL spec rather than current_spec so prior tool-call history
++            # is not replayed.
++            #
++            # _escalate() also removes research tools and explicitly tells the
++            # model to commit through the terminal recording tool.
++            call_spec = _escalate(
++                spec,
++                force_terminal_tool,
++                terminal_set,
+             )
+         resp = await client.call(call_spec, ctx)
+         last = resp
+@@ -338,9 +350,12 @@ def _escalate(
+     )
+     record_tools = [t for t in spec.tools if str(t.get("name", "")) in terminal]
+     demand = (
+-        "\n\nYour previous attempt ended without recording a result. Do not run "
+-        "any further searches. Using what you already know, call "
+-        f"`{target}` now with your best answer."
++        "\n\nFINAL COMMIT TURN. Stop researching and do not perform any "
++        "additional searches. Do not emit web_search, pubmed_search, "
++        "arxiv_search, europe_pmc_search, web_fetch, or any other research "
++        "tool. Using the evidence and reasoning you already have, you MUST "
++        f"call `{target}` now with your best structured answer. "
++        f"The only permitted terminal action is `{target}`."
+     )
+     user_blocks = list(spec.user_blocks)
+     if user_blocks:

@@ -1,0 +1,48 @@
+{
+  "historical_stage": "community-v39",
+  "source_artifact_date": "2026-11-11",
+  "files": {
+    "contracts.py": {
+      "original_sha256": "e5f4dc4d40f9301cf09b2b555969d124c0ddc36e5929718082aec5cf80ccb3e2",
+      "integrated_sha256": "e5f4dc4d40f9301cf09b2b555969d124c0ddc36e5929718082aec5cf80ccb3e2",
+      "adaptation": "package-relative imports only",
+      "import_edits": 0
+    },
+    "community_engine.py": {
+      "original_sha256": "a1d44890088daeb5cb0bc52ad40a58a53ff03309a7f1fdb1c940cd4ca8726bec",
+      "integrated_sha256": "3d87d30729a798c9623c2b850b43db9c069ff8d3218dfdfc8c0ffd005639b6e6",
+      "adaptation": "package-relative imports only",
+      "import_edits": 4
+    },
+    "community_journal.py": {
+      "original_sha256": "a409e5b311fdf2a36f6b557428539de21166a9f4fd7c232b81b7c21d37365cd4",
+      "integrated_sha256": "a409e5b311fdf2a36f6b557428539de21166a9f4fd7c232b81b7c21d37365cd4",
+      "adaptation": "package-relative imports only",
+      "import_edits": 0
+    },
+    "community_model.py": {
+      "original_sha256": "831cd306e5507eb30a666a8baed4a09bde4e0388f261d6921c16a191ffde21f8",
+      "integrated_sha256": "831cd306e5507eb30a666a8baed4a09bde4e0388f261d6921c16a191ffde21f8",
+      "adaptation": "package-relative imports only",
+      "import_edits": 0
+    },
+    "community_prompts.py": {
+      "original_sha256": "9ee77208192a0ce5a41b6dc6721fb5c48b5aabce5bd325f6d4848681e0170d8c",
+      "integrated_sha256": "de1aa83b3534c670c9feca12b5fe457a5c8d02898f448c8cec3b81bbe1b1d254",
+      "adaptation": "package-relative imports only",
+      "import_edits": 1
+    },
+    "community_validation.py": {
+      "original_sha256": "867cdbd61ef113b89d1252c58b574dd900231dbe700f2ee8dce4a1436d3d2a7b",
+      "integrated_sha256": "00ced6677ccd8d0f0db564a74e95498b7e58090b954d3f066a9135d0fb42a576",
+      "adaptation": "package-relative imports only",
+      "import_edits": 1
+    },
+    "community_selftest.py": {
+      "original_sha256": "6566d014270a5e2d68d9ec3439bc261b8511536c764f3cf69bab466294ded4b7",
+      "integrated_sha256": "3a4963c542cd1d893d50b0bb1bdfb9b1226ee1ec1f94f8acbb51a96f909a5a90",
+      "adaptation": "package-relative imports only",
+      "import_edits": 1
+    }
+  }
+}

@@ -88,6 +88,25 @@ class LocalOpenAIClient:
         max_tokens: int,
         node_id: str | None = None,
     ) -> dict[str, Any]:
+        import os
+
+        if os.environ.get("MERIT_SAKANA_RECOVERY") == "1":
+            from .recovery import chat_with_recovery
+
+            return chat_with_recovery(
+                self,
+                stage=stage,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                node_id=node_id,
+                parser=extract_json,
+                seed=SEED,
+                api_key=os.environ.get(
+                    "MERIT_SAKANA_API_KEY", "merit-local"
+                ),
+            )
+
         self.call_index += 1
 
         payload = {
@@ -378,7 +397,23 @@ def usage_summary(
         for row in rows
     )
 
+    accepted = sum(
+        row.get("response_accepted") is True
+        for row in rows
+    )
+
+    rejected = sum(
+        row.get("response_accepted") is False
+        for row in rows
+    )
+
+    unknown = len(rows) - accepted - rejected
+
     return {
+        "successful_calls": accepted,
+        "retry_calls": rejected,
+        "acceptance_unknown_calls": unknown,
+        "acceptance_counts_complete": unknown == 0,
         "llm_calls": len(rows),
         "stage_counts": dict(
             stage_counts
@@ -878,7 +913,17 @@ def run_sakana(
     )
 
     if (
-        usage["llm_calls"]
+        not usage["acceptance_counts_complete"]
+        and usage["acceptance_unknown_calls"] != usage["llm_calls"]
+    ):
+        raise RuntimeError("SAKANA_MIXED_ACCEPTANCE_METADATA")
+
+    if (
+        (
+            usage["successful_calls"]
+            if usage["acceptance_counts_complete"]
+            else usage["llm_calls"]
+        )
         != nominal_calls
     ):
         raise RuntimeError(
