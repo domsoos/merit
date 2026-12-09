@@ -296,6 +296,51 @@ async def _rank_pair(
         _current_pair.reset(pair_token)
 
 
+def recover_pairwise_games(ranking_csv, candidates, processed):
+    """Validate and recover complete pairwise judgments."""
+    import re as _re
+    games = []
+    seen_indices = set()
+    seen_pairs = set()
+    with ranking_csv.open(newline='') as handle:
+        rows = list(csv.DictReader(handle))
+    if len(rows) != N_PAIRWISE:
+        raise RuntimeError('ROBIN_RECOVERY_ROW_COUNT_MISMATCH')
+
+    def parse_label(value):
+        match = _re.fullmatch('\\((.*),\\s*(\\d+)\\)', value.strip(), flags=_re.S)
+        if not match:
+            raise RuntimeError('ROBIN_INVALID_CANDIDATE_LABEL')
+        return (match.group(1).strip(), int(match.group(2)))
+    for row in rows:
+        import ast as _ast
+        pair = _ast.literal_eval(row['pair_ids'])
+        if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+            raise RuntimeError('ROBIN_INVALID_PAIR')
+        pair = tuple((int(x) for x in pair))
+        idx = int(row['pair_index'])
+        wtitle, winner = parse_label(row['Winner'])
+        ltitle, loser = parse_label(row['Loser'])
+        if not 0 <= winner < len(candidates):
+            raise RuntimeError('ROBIN_INVALID_WINNER_ID')
+        if not 0 <= loser < len(candidates):
+            raise RuntimeError('ROBIN_INVALID_LOSER_ID')
+        if wtitle != str(candidates[winner]['title']).strip() or ltitle != str(candidates[loser]['title']).strip():
+            raise RuntimeError('ROBIN_CANDIDATE_TITLE_MISMATCH')
+        pair_key = tuple(sorted(pair))
+        if winner == loser or set((winner, loser)) != set(pair) or idx in seen_indices or (pair_key in seen_pairs) or (not row['Analysis'].strip()) or (not row['Reasoning'].strip()):
+            raise RuntimeError('ROBIN_INVALID_PAIRWISE_JUDGMENT')
+        seen_indices.add(idx)
+        seen_pairs.add(pair_key)
+        games.append((winner, loser))
+    if len(games) != N_PAIRWISE:
+        raise RuntimeError('ROBIN_RECOVERY_INCOMPLETE')
+    accepted_games = {tuple(g) for g in processed['Game Score'].tolist()}
+    if not accepted_games.issubset(set(games)):
+        raise RuntimeError('ROBIN_RECOVERY_DISAGREES_WITH_PROCESSOR')
+    return games
+
+
 async def rank_candidates(
     *,
     client: LiteLLMModel,
@@ -414,46 +459,9 @@ async def rank_candidates(
     if len(processed) == N_PAIRWISE:
         games = processed['Game Score'].tolist()
     else:
-        import re as _re
-        games = []
-        seen_indices = set()
-        seen_pairs = set()
-        with ranking_csv.open(newline='') as handle:
-            rows = list(csv.DictReader(handle))
-        if len(rows) != N_PAIRWISE:
-            raise RuntimeError('ROBIN_RECOVERY_ROW_COUNT_MISMATCH')
-
-        def parse_label(value):
-            match = _re.fullmatch('\\((.*),\\s*(\\d+)\\)', value.strip(), flags=_re.S)
-            if not match:
-                raise RuntimeError('ROBIN_INVALID_CANDIDATE_LABEL')
-            return (match.group(1).strip(), int(match.group(2)))
-        for row in rows:
-            import ast as _ast
-            pair = _ast.literal_eval(row['pair_ids'])
-            if not isinstance(pair, (tuple, list)) or len(pair) != 2:
-                raise RuntimeError('ROBIN_INVALID_PAIR')
-            pair = tuple((int(x) for x in pair))
-            idx = int(row['pair_index'])
-            wtitle, winner = parse_label(row['Winner'])
-            ltitle, loser = parse_label(row['Loser'])
-            if not 0 <= winner < len(candidates):
-                raise RuntimeError('ROBIN_INVALID_WINNER_ID')
-            if not 0 <= loser < len(candidates):
-                raise RuntimeError('ROBIN_INVALID_LOSER_ID')
-            if wtitle != str(candidates[winner]['title']).strip() or ltitle != str(candidates[loser]['title']).strip():
-                raise RuntimeError('ROBIN_CANDIDATE_TITLE_MISMATCH')
-            pair_key = tuple(sorted(pair))
-            if winner == loser or set((winner, loser)) != set(pair) or idx in seen_indices or (pair_key in seen_pairs) or (not row['Analysis'].strip()) or (not row['Reasoning'].strip()):
-                raise RuntimeError('ROBIN_INVALID_PAIRWISE_JUDGMENT')
-            seen_indices.add(idx)
-            seen_pairs.add(pair_key)
-            games.append((winner, loser))
-        if len(games) != N_PAIRWISE:
-            raise RuntimeError('ROBIN_RECOVERY_INCOMPLETE')
-        accepted_games = {tuple(g) for g in processed['Game Score'].tolist()}
-        if not accepted_games.issubset(set(games)):
-            raise RuntimeError('ROBIN_RECOVERY_DISAGREES_WITH_PROCESSOR')
+        games = recover_pairwise_games(
+            ranking_csv, candidates, processed
+        )
     params = choix.ilsr_pairwise(len(candidates), games, alpha=CHOIX_ALPHA)
     ordering = sorted(range(len(candidates)), key=lambda i: params[i], reverse=True)
     ranking = {'pairs': pairs, 'games': games, 'choix_alpha': CHOIX_ALPHA, 'choix_params': {str(i): float(params[i]) for i in range(len(candidates))}, 'ordering': ordering, 'winner_id': ordering[0]}
