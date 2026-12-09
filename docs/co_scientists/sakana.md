@@ -47,3 +47,20 @@ and provider-level accounting tests remain required.
 
 Context-aware inference recovery is not yet
 integrated into the canonical engine.
+
+## Context-aware recovery profile
+
+Set `MERIT_SAKANA_RECOVERY=1` to enable bounded recovery
+of empty, length-truncated expansion responses.
+
+The policy preserves the original generation budget for
+the first two attempts. A third attempt requires a verified
+served-model context limit and sufficient context headroom.
+
+The optional `MERIT_SAKANA_API_KEY` supplies authentication
+for this profile. Do not store real credentials in Git.
+
+The legacy execution path remains available by default.
+Failed inference attempts remain represented in telemetry.
+Provider-level durable accounting and checkpoint integration
+require additional validation.

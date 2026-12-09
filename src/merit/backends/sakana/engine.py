@@ -88,6 +88,25 @@ class LocalOpenAIClient:
         max_tokens: int,
         node_id: str | None = None,
     ) -> dict[str, Any]:
+        import os
+
+        if os.environ.get("MERIT_SAKANA_RECOVERY") == "1":
+            from .recovery import chat_with_recovery
+
+            return chat_with_recovery(
+                self,
+                stage=stage,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                node_id=node_id,
+                parser=extract_json,
+                seed=SEED,
+                api_key=os.environ.get(
+                    "MERIT_SAKANA_API_KEY", "merit-local"
+                ),
+            )
+
         self.call_index += 1
 
         payload = {
