@@ -44,11 +44,11 @@ reconciliation before inclusion in completion counts.
 
 ## Archived implementation artifacts
 
-- sakana-json-retry-v2.patch:
+- sakana-json-retry.patch:
   Experimental two-retry response-extraction patch.
-- rolling-dispatcher-v1.py:
+- rolling-dispatcher.py:
   Experimental seven-slot rolling scheduler.
-- sakana-retry-v2-provenance.json:
+- sakana-retry-provenance.json:
   Source hashes and variant metadata for question 275.
 
 These artifacts are preserved for reproducibility. They have NOT
