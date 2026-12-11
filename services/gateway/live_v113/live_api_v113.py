@@ -113,7 +113,7 @@ def attach(router,*,principal,locked,read):
         def enqueue():
             exchange=store.Exchange(store.directory(root,rid)/'exchange')
             science=exchange.read('science')
-            if science.get('all_four_native_outputs') is not True or science.get('community_executed') is not True:
+            if (science.get('all_four_native_outputs') is not True or science.get('community_executed') is not True) and science.get('pause_accepts_turn') is not True:
                 raise ValueError('Wait for the co-scientist results before starting the conversation')
             exchange.enqueue(user,payload['request_id'],payload['content'].strip())
             current=store.status(root,rid,user)

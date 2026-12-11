@@ -49,10 +49,36 @@ def answer(exchange,science,turn,token_count,context_limit,deadline,stopped,open
         exchange.finish_turn(turn,state='FAILED',answer=text,metrics=metrics,error=type(error).__name__+': reply interrupted; partial answer retained')
 
 
+def _resume_first_grounding_turn(self, turn):
+    """Apply the first scientist clarification or retry using the pinned grounding policy."""
+    if not self.waiting:
+        return False
+    message = self.notice
+    if self.attempt >= 3 or self.deadline - time.monotonic() < 900:
+        message = 'This warm session has reached its search-attempt or time limit. Your question, clarifications and search history are saved.'
+    else:
+        retry = self.recovery_kind in {'NEEDS_RETRY', 'BUDGET_EXHAUSTED'} and turn['text'].strip().casefold() == 'retry'
+        additions = self.clarifications if retry else self.clarifications + [turn['text']]
+        question = self.original_question + ''.join(('\n\nScientist clarification %d: %s' % (i, text) for i, text in enumerate(additions, 1)))
+        if len(question) > 6000 or len(question.encode()) > 24000:
+            message = 'Please shorten the clarification so the complete research request fits within 6,000 characters.'
+        else:
+            self.clarifications = additions
+            self.question_override = question
+            self.run()
+            if not self.waiting:
+                return False
+            message = self.notice
+    self.exchange.finish_turn(turn, state='ANSWERED', answer=message)
+    self.exchange.update_status(state='READY', active_sequence=None)
+    return True
+
+
 def converse(exchange,client,science,*,token_count,context_limit,deadline,stopped,idle_seconds,model_process=None):
     activity=time.monotonic();halt=threading.Event();guard=threading.Lock()
     sessions={exchange.read('manifest')['run_id']:science}
     active_research=None
+    reconciled=set()
     root=exchange.folder.parent
     def all_sessions():
         with guard:return list(sessions.items())
@@ -69,7 +95,11 @@ def converse(exchange,client,science,*,token_count,context_limit,deadline,stoppe
             session.exchange.update_status(state='GROUNDING',heartbeat_at=time.time())
             session.run()
             complete=session.state.get('all_four_native_outputs') is True and session.state.get('community_executed') is True
-            session.exchange.update_status(state='READY' if complete else 'STOPPED',heartbeat_at=time.time())
+            session.exchange.update_status(state='READY' if (
+                complete
+                or getattr(session,'waiting',False)
+                or getattr(session,'community_waiting',False)
+            ) else 'STOPPED',heartbeat_at=time.time())
         except Exception as error:
             session.exchange.update_status(state='FAILED',reason='Research stopped: '+type(error).__name__)
     try:
@@ -111,11 +141,62 @@ def converse(exchange,client,science,*,token_count,context_limit,deadline,stoppe
                     continue
             worked=False
             for rid,session in all_sessions():
-                if session.state.get('all_four_native_outputs') is not True or session.state.get('community_executed') is not True:continue
-                ex=session.exchange;turn=ex.next_turn()
+                if active_research is not None and active_research.is_alive():
+                    continue
+                if (session.state.get('all_four_native_outputs') is not True or session.state.get('community_executed') is not True) and not (session.state.get('state') in {'NEEDS_CLARIFICATION', 'NEEDS_RETRY', 'BUDGET_EXHAUSTED'} and (getattr(session, 'waiting', False) or getattr(session, 'community_waiting', False))):continue
+                ex=session.exchange
+
+                complete = (
+                    session.state.get('all_four_native_outputs') is True
+                    and session.state.get('community_executed') is True
+                )
+
+                if complete and rid not in reconciled:
+                    repair=getattr(session,'reconcile_investigations',None)
+                    if repair is not None:
+                        repair()
+                    reconciled.add(rid)
+
+                turn=ex.next_turn()
                 if turn is None:continue
                 worked=True
-                if session.handle_turn(turn):continue
+                if (turn["sequence"] == 1 and getattr(session, "waiting", False)
+                        and not getattr(session, "community_waiting", False)):
+                    handled = _resume_first_grounding_turn(session, turn)
+                else:
+                    handled = session.handle_turn(turn)
+
+                complete = (
+                    session.state.get('all_four_native_outputs') is True
+                    and session.state.get('community_executed') is True
+                )
+
+                if complete:
+                    persist=getattr(session,'persist_initial_context',None)
+                    if persist is not None:
+                        persist()
+
+                if handled:
+                    continue
+
+                investigate=getattr(session,'handle_investigation',None)
+
+                if complete and investigate is not None:
+                    if investigate(turn):
+                        ex.update_status(
+                            state='READY',
+                            active_sequence=None,
+                        )
+                        continue
+                if session.state.get('all_four_native_outputs') is not True or session.state.get('community_executed') is not True:
+                    ex.finish_turn(
+                        turn, state='FAILED',
+                        answer=session.state.get('user_message')
+                        or 'Scientific execution is incomplete.',
+                        error='SCIENCE_NOT_READY',
+                    )
+                    ex.update_status(state='READY', active_sequence=None)
+                    continue
                 ex.update_status(state='ACTIVE',active_sequence=turn['sequence'])
                 answer(ex,session,turn,token_count,context_limit,deadline,lambda:stopped() or halt.is_set())
                 ex.update_status(state='READY',active_sequence=None)

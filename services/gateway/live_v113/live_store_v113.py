@@ -202,7 +202,10 @@ def status(root,rid,user):
     science=exchange.read('science');worker=exchange.read('status')
     heartbeat=worker.get('heartbeat_at',0)
     online=0<=time.time()-heartbeat<20 and worker.get('state') not in ('FAILED','EXPIRED','STOPPED','IDLE_EXPIRED')
-    keys=('state','papers','hypotheses','all_four_native_outputs','community_executed','user_message',
+    keys=('state','papers','hypotheses','pause_accepts_turn',
+          'scientific_revision_id',
+          'scientific_revision_sequence',
+          'current_hypothesis','all_four_native_outputs','community_executed','user_message',
           'progress','paper_count','native_completed','community_level','community_result','community_summary')
     public_science={key:science[key] for key in keys if key in science}
     return dict(started=True,run_id=rid,worker_online=online,state=worker.get('state'),science=public_science,

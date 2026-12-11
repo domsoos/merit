@@ -106,17 +106,63 @@ def main():
                     for key,value in saved['context'].items():setattr(self,key,value)
                     self.waiting=False;self.community_waiting=False
                     self.community_retry_exhausted=False;self.community_repairs=3
-                    validate_restored_revision(self)
-                    self.exchange.write('science',self.state)
+                    validate_restored_revision(self, initial_only=True)
+                    from merit.research.investigations import refresh_view
+                    refresh_view(self)
                     return
             super().run()
             if getattr(self,'community_result',{}).get('status')=='COMPLETED':
                 self.publish(self.state['state'],community_result=self.community_result.get('result'))
+            self.persist_initial_context()
+
+        def publish(self, state, **fields):
+            paused = state in {"NEEDS_CLARIFICATION", "NEEDS_RETRY", "BUDGET_EXHAUSTED"}
+            has_handler = bool(
+                getattr(self, "waiting", False) or getattr(self, "community_waiting", False)
+            )
+            fields["pause_accepts_turn"] = paused and has_handler
+            return super().publish(state, **fields)
+
+        def persist_initial_context(self):
+            if (self.exchange.folder/'saved-context.json').is_file():
+                validate_restored_revision(self, initial_only=True)
+                return
+            manifest=self.exchange.read('manifest')
             context={key:getattr(self,key) for key in ('pack','pack_text','pack_sha','hypotheses',
                      'community_result','level','state') if hasattr(self,key)}
             if context.get('state',{}).get('all_four_native_outputs') is True and context['state'].get('community_executed') is True:
                 self.exchange.write('saved-context',dict(context=context,context_sha256=digest(context),
                     request_sha256=manifest['request_sha256'],runtime_sha256=os.environ['MERIT_WARM_V29_MANIFEST_SHA256']))
+
+
+        def messages(self, turn, token_count, limit):
+            from merit.research.investigations import (
+                enrich_messages, history,
+            )
+            latest = history(self)[-1]
+
+            def enriched(values):
+                return enrich_messages(self, values, latest)
+
+            base = super().messages(
+                turn,
+                lambda values: token_count(enriched(values)),
+                limit,
+            )
+            return enriched(base)
+
+        def reconcile_investigations(self):
+            from merit.research.investigations import (
+                reconcile_interrupted_investigations,
+            )
+            reconcile_interrupted_investigations(self)
+
+        def handle_investigation(self, turn):
+            from merit.research.investigations import (
+                handle_investigation,
+            )
+            return handle_investigation(self, turn)
+
 
     original.ScienceSession=Session
     # Derive only the server-launch path; preserve all scientific operations.

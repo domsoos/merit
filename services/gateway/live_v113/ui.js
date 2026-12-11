@@ -15,6 +15,7 @@ async function api(path,options={}){
 function block(parent,title,text){const item=document.createElement('article'),heading=document.createElement('strong'),content=document.createElement('div');heading.textContent=title;content.textContent=typeof text==='string'?text:JSON.stringify(text,null,2);item.append(heading,content);parent.append(item);}
 function draw(data){
  const science=data.science||{},ready=science.all_four_native_outputs===true&&science.community_executed===true;
+ const chatReady=ready||science.pause_accepts_turn===true;
  const waiting=(data.turns||[]).some(t=>['PENDING','INFERENCE_STARTED'].includes(t.state));
  $('status').textContent=`${data.state||'QUEUED'} · ${science.state||'Preparing research'} · ${data.worker_online?'Worker connected':'Waiting for a research worker'}`;
  $('progress').textContent=JSON.stringify({papers:science.paper_count,progress:science.progress,native_completed:science.native_completed,all_four_native_outputs:science.all_four_native_outputs,community_executed:science.community_executed,message:science.user_message,error:data.error},null,2);
@@ -24,7 +25,7 @@ function draw(data){
  for(const name of ['community_result','community_summary'])if(science[name])block($('results'),'Community synthesis',science[name]);
  $('conversation').replaceChildren();
  for(const turn of data.turns||[]){block($('conversation'),'You',turn.text);if(turn.answer)block($('conversation'),'Coordinator',turn.answer);const note=document.createElement('small');const m=turn.metrics||{};note.textContent=(turn.error||turn.state)+(m.first_content_seconds!=null?` · first text ${m.first_content_seconds.toFixed(1)}s`:'')+(turn.elapsed_seconds!=null?` · total ${turn.elapsed_seconds.toFixed(1)}s`:'')+(turn.truncated?' · output limit reached':'');$('conversation').append(note);}
- $('message').disabled=!ready;$('send').disabled=!ready||waiting||posting;$('savefeedback').disabled=false;
+ $('message').disabled=!chatReady;$('send').disabled=!chatReady||waiting||posting;$('savefeedback').disabled=false;
  $('chatstatus').textContent=ready?(waiting?'Your message is saved; awaiting the coordinator reply.':data.worker_online&&['READY','ACTIVE'].includes(data.state)?'Coordinator ready.':'Your results and conversation are saved. Your message will wait until the model is ready.'):'Conversation opens after the co-scientist results are ready.';
 }
 async function poll(){if(timer)clearTimeout(timer);if(!run)return;const id=run,seq=generation;try{const data=await api(`/runs/${id}/live-v113`);if(run===id&&generation===seq)draw(data);}catch(error){if(generation===seq)$('status').textContent=error.message;}if(run===id&&generation===seq)timer=setTimeout(poll,2000);}

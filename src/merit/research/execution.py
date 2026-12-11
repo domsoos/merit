@@ -239,8 +239,12 @@ def execute_session_community(session, **kwargs):
     return result
 
 
-def validate_restored_revision(session):
-    revision = revision_store(session).current()
+def validate_restored_revision(session, *, initial_only=False):
+    store = revision_store(session)
+    records = store.history() if initial_only else []
+    revision = (
+        records[0] if records else None
+    ) if initial_only else store.current()
 
     require(
         revision is not None,
