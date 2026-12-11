@@ -40,7 +40,6 @@ See:
 
 - [Co-scientist integration](docs/co_scientists/README.md)
 - [Reproducibility](REPRODUCIBILITY.md)
-- [Development history](docs/development/commit_history.md)
 
 ## Demonstration
 
