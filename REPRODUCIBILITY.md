@@ -39,6 +39,50 @@ approved, privacy-preserving analysis procedures.
 Production review databases and private reviewer
 artifacts are not public reproduction dependencies.
 
+## Commands, prompts, and result artifacts
+
+### Verify the dialogue and scientific execution code
+
+From the repository root, activate the MERIT core Python environment and run:
+
+    PYTHONPATH="$PWD/services/gateway/live:$PWD/src:$PWD" python -B -m unittest -q services.gateway.live.test_live tests.test_research_revisions tests.test_scientific_execution
+
+The submission worktree ran 25 tests with one skip. This command exercises the
+software regression suite. Live website dialogue additionally requires a new
+scientist turn, a worker answer, and the reply displayed in the same thread.
+
+### Prompt and source records
+
+- [Robin prompt definitions](src/merit/backends/robin/prompts.py)
+- [Sakana prompt definitions](src/merit/backends/sakana/prompts.py)
+- [Community protocol prompts](src/merit/community/protocols/community_prompts.py)
+- [Community protocol provenance](src/merit/community/protocols/provenance.json)
+- [Native backend provenance](src/merit/backends/native_auth_provenance.json)
+- [CoSci upstream provenance](third_party/cosci/provenance.json)
+- [Pinned upstream revisions](config/provenance/upstream-revisions.toml)
+
+These files identify prompt definitions and source revisions. Reconstructing a
+specific request also requires its ordered input messages or rendering inputs,
+model and tokenizer revisions, response schema where applicable, and generation
+settings. A request checksum allows a reconstructed request to be compared
+against the recorded request.
+
+### ResearchBench result index
+
+| Result | Inputs and outputs to identify | Reproduction command to recover |
+| --- | --- | --- |
+| Inspiration retrieval | Question and candidate snapshot, reference labels, ordered rankings for each method | Generate rankings, then recompute each reported hit rate at its stated cutoff |
+| Hypothesis composition | Corrected reference inspirations, question IDs, method IDs, 5,468 accepted native outputs, and evaluation inputs | Run each native generator with the recorded conditioning, then aggregate evaluations |
+| Hypothesis ranking | The 1,323 ranking questions, candidate hypotheses, reference ordering or labels, and predictions | Run each ranker and recompute the reported ranking metrics |
+
+For each reported table or figure, record the input artifact and checksum,
+the exact command and working directory, the output artifact, and the expected
+counts or metric values. For model generation, record the seed and decoding
+settings and retain the frozen output used in the paper. For dialogue and
+adaptive retrieval, retain the turn order, selected paper IDs, retry decisions,
+and stop reason. Label recovered records as captured during execution,
+reconstructed from pinned inputs, or unavailable.
+
 ## Status
 
 Environment specifications, source revision
