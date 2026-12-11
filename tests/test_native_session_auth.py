@@ -10,7 +10,7 @@ sys.path.insert(
     0,
     str(
         Path(__file__).resolve().parents[1]
-        / "services/gateway/live_v113"
+        / "services/gateway/live"
     ),
 )
 
@@ -106,7 +106,7 @@ class SessionAuthenticationTests(unittest.TestCase):
 
     def generated_session_key(self):
         import tempfile
-        import live_store_v113 as store
+        import live_store as store
 
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / "live"

@@ -10,7 +10,7 @@ import time
 import hashlib
 import json
 
-from live_store_v113 import Exchange, digest, directory, private, read, write
+from live_store import Exchange, digest, directory, private, read, write
 
 
 def owned_listener(pid,port):
@@ -88,7 +88,7 @@ def main():
 
     original.role_environments=roles
     original.Exchange=Exchange
-    from live_dialogue_v113 import converse
+    from live_dialogue import converse
     original.converse=converse
     base=original.ScienceSession
 

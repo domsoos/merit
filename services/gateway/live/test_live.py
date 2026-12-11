@@ -16,7 +16,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 HERE=Path(__file__).parent
 spec=importlib.util.spec_from_file_location('live_test_package',HERE/'__init__.py',submodule_search_locations=[str(HERE)])
 package=importlib.util.module_from_spec(spec);sys.modules[spec.name]=package;spec.loader.exec_module(package)
-from live_test_package import live_api_v113 as api,live_store_v113 as store
+from live_test_package import live_api as api,live_store as store
 
 
 class Tests(unittest.TestCase):
@@ -96,7 +96,7 @@ class Tests(unittest.TestCase):
 
     def test_streamed_model_answer_uses_completed_context_and_retains_partial(self):
         sys.path.insert(0,str(HERE))
-        import live_dialogue_v113 as dialogue
+        import live_dialogue as dialogue
         self.start();ex=store.Exchange(self.root/self.rid/'exchange')
         ex.enqueue('alice','turn-0001','Explain the completed result');turn=ex.next_turn()
         class Science:
@@ -131,7 +131,7 @@ class Tests(unittest.TestCase):
 
     def test_pool_keeps_two_users_and_their_conversations_separate(self):
         sys.path.insert(0,str(HERE))
-        import live_dialogue_v113 as dialogue
+        import live_dialogue as dialogue
         self.start();first=store.Exchange(self.root/self.rid/'exchange')
         first.enqueue('alice','turn-0001','Alice question')
         second_record={**self.record,'id':'b'*32,'owner_id':'bob','request':{**self.record['request'],'question':'Bob fresh question'}}

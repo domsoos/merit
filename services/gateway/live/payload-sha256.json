@@ -1,0 +1,9 @@
+{
+  "__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+  "live_api.py": "12bc3d1217a8cf13c9e728609f0f4b26d775f7a491b7c89f7192f80221adbe43",
+  "live_dialogue.py": "394970cbbad40286be14e0b046c94459c3ba9c24cbbf7fc2d9f750eca4d08e2a",
+  "live_store.py": "93f62cc23fdd83c54bb77a6a6d9aafe76ce4f66869cd4ce5fff4f1a289a81b4c",
+  "runtime_bindings.py": "12702600a804b231a6b6c5e84d0053d605442e7ff2435d98522b906b417a13b7",
+  "test_live.py": "7ca52fa6f49e70dbe3d71bab19e3150137cc5b62b8888d13867e5898d5071c4d",
+  "worker.py": "f451c4d85b1ca2a7278a353df2ffc135e094a1d03d5e2183f79325d881f72326"
+}
