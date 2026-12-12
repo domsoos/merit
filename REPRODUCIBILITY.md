@@ -85,6 +85,8 @@ reconstructed from pinned inputs, or unavailable.
 
 ### Frozen inspiration-retrieval results
 
+From the repository root, run `python experiments/researchbench/frozen/verify_retrieval_table.py` to verify the bundled aggregate CSV against its recorded checksum and print all four table rows. This check runs offline with the Python standard library.
+
 The [retrieval artifact manifest](config/provenance/researchbench-retrieval-artifacts.json) records the campaign-relative paths, byte sizes, and SHA-256 hashes of the corrected table, table data, frozen figure input, Glimmer and Qwen reports, and comparison manifest. The frozen CSV reports 1,367 questions per method. Multiplying its HR columns by 100 and rounding to two decimal places reproduces the corrected table entries of 81.72% HR@15 for the MERIT selector and 43.13% HR@3 for BM25 + Qwen RRF60. Independent recomputation from per-question predictions requires the scoring inputs and aggregation procedure. The manifest identifies the frozen artifacts; access to their contents is required for reproduction.
 
 ## Status
