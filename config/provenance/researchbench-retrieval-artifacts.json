@@ -1,0 +1,34 @@
+{
+  "artifacts": {
+    "comparison_manifest": {
+      "bytes": 2244,
+      "path": "rb-corrected-v147a/reports/completed-subtasks-comparison.manifest.json",
+      "sha256": "328157d4c80bd25e3c4c9f92e7cab4cf1646bebaa9dfbc0030f1635507682081"
+    },
+    "corrected_table": {
+      "bytes": 1520,
+      "path": "paper-v143/corrected-v150/tables/20261202T214940Z-7b31f4/researchbench_results.tex",
+      "sha256": "50dee6753a6bead12aaa45b603a946b4c6d6f434c988baf840547880da71a0dd"
+    },
+    "corrected_table_data": {
+      "bytes": 4644,
+      "path": "paper-v143/corrected-v150/tables/20261202T214940Z-7b31f4/table-data.json",
+      "sha256": "4daa4ea121bbe477beeb7baf22f14158677b2d39a992b2b1bba74ba392aef702"
+    },
+    "figure_input": {
+      "bytes": 233,
+      "path": "paper-v143/snapshots/20261204T005028Z-v151-8f3639/data/rb-retrieval.csv",
+      "sha256": "02dc58ad5f8c8e966282eaee1064068f55c5b51ec7567115dc347543e3d8cb81"
+    },
+    "glimmer_report": {
+      "bytes": 332271,
+      "path": "rb-corrected-v147a/reports/official-retrieve-official-glimmer.json",
+      "sha256": "abec34430643e8d25d88393b74f90bbef1ad1ada969700d327b35daf1b6e0eb2"
+    },
+    "qwen_report": {
+      "bytes": 329463,
+      "path": "rb-corrected-v147a/reports/semantic-retrieve-qwen-cosine.json",
+      "sha256": "e985ea36068a11d2c57f9017eb313d64e77084e2aef70cdc0bcb7a8ff0d01840"
+    }
+  }
+}
