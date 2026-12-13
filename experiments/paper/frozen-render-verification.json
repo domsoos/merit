@@ -1,0 +1,24 @@
+{
+  "byte_matched_outputs": {
+    "FIGURE_INDEX.csv": "a8c27ecb63224e4c9abeae184648d5da1034a3a95776256b7ac9a02800d7f1ad",
+    "data/rb-generation-summary.csv": "4e729843ba349bd718a89738183af4480071dcc7002c47d778f111b2d00448cd",
+    "data/rb-ranking.csv": "54abb8ceb8ef36f059ee2dcc09962b7d1b50fbcec35cfa17554d58674b196852",
+    "data/rb-retrieval.csv": "02dc58ad5f8c8e966282eaee1064068f55c5b51ec7567115dc347543e3d8cb81",
+    "tables/expert_results.tex": "1fd4bd888a59f831bbbaefbc0263b88889913b049802499e9b7875a55df685be",
+    "tables/rb-native-disciplines.tex": "dc17a32fa030d1a1112ccf1fc448c37b166e2cb055471d18574bdee98573b16a",
+    "tables/researchbench_results.tex": "a26602f540a29a70e34fac8696aa2e378e0c6346ab4742ab419365293a1464aa"
+  },
+  "input_archive_sha256": "620faacdd03853777fc2b940da47ace1acb2d1099bea72155fe64176eda5db3f",
+  "layout": "wide",
+  "matching_figure_inventory_size": 52,
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "pngs_compared": 26,
+  "pngs_with_different_pixels": [],
+  "python": "3.12.13",
+  "renderer_source_sha256": {
+    "figure_helpers.py": "71e0c94d1796c11ba6e96f7ca8acc33394e0fed11c074fe2785faccac8e3e750",
+    "paper_figures.py": "4f785b1dba5851743a6c3a2b8a323dcfbcc4bb7239da36a3e598f7608ed4d485",
+    "paper_style.py": "cb9d283fa8d7c8e0cbece4e136ce0abcf1396a8e01786cf160af963eaa9287e4"
+  }
+}

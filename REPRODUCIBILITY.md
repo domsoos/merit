@@ -89,6 +89,24 @@ From the repository root, run `python experiments/researchbench/frozen/verify_re
 
 The [retrieval artifact manifest](config/provenance/researchbench-retrieval-artifacts.json) records the campaign-relative paths, byte sizes, and SHA-256 hashes of the corrected table, table data, frozen figure input, Glimmer and Qwen reports, and comparison manifest. The frozen CSV reports 1,367 questions per method. Multiplying its HR columns by 100 and rounding to two decimal places reproduces the corrected table entries of 81.72% HR@15 for the MERIT selector and 43.13% HR@3 for BM25 + Qwen RRF60. Independent recomputation from per-question predictions requires the scoring inputs and aggregation procedure. The manifest identifies the frozen artifacts; access to their contents is required for reproduction.
 
+### Frozen paper figures and tables
+
+The archived wide-layout renderer is in `experiments/paper/`. With the matching
+frozen results bundle available, run this command from the repository root:
+
+    python experiments/paper/paper_figures.py --bundle /path/to/results.zip --out reproduced --layout wide
+
+The verified rerender used Python 3.12.13, NumPy 2.5.5,
+and Matplotlib 3.11.2. Seven selected table, data, and index
+files matched the historical outputs byte-for-byte. The figure inventory
+matched across 52 files. Of 26 PNGs compared,
+26 matched pixel-for-pixel.
+
+The [verification record](experiments/paper/frozen-render-verification.json)
+contains the input bundle checksum, source hashes, and comparison results.
+The historical input bundle includes private study inputs and is held separately.
+The bundled retrieval-table check above runs without that archive.
+
 ## Status
 
 Environment specifications, source revision
