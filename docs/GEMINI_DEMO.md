@@ -2,6 +2,48 @@
 
 The pilot adds a separate service at `https://merit-api.lbl.gov/api/workspace/v1/gemini/`. This is the intended address after installation. The homepage, existing gateway, review portal, Glimmer runners and published reproduction stay in place. Never copy this checkout over the deployed gateway. The public development branch lacks its workspace router and release overlays.
 
+## Publish on Perlmutter and deploy on Spin
+
+Use a Perlmutter login node for this entire block. The Mac and gateway shell are unnecessary. Run from a new directory so the existing Glimmer and reproduction checkouts stay untouched.
+
+```bash
+cd "$HOME" &&
+release=$(mktemp -d "$HOME/merit-spin.XXXXXXXX") &&
+git clone --single-branch --branch feat/commercial-models https://github.com/domsoos/merit.git "$release" &&
+cd "$release" &&
+bash scripts/commercial_nersc.sh
+```
+
+The script logs in to registry.nersc.gov through podman-hpc. Use your own NERSC registry credentials there. It builds the committed files on that node, tests the four native generators with simulated responses, repeats the suite as UID 10001, pushes only m5216/domsoos/merit-gemini and saves the registry digest to runs/commercial-image.txt. Python 3.12 comes from the NERSC pull-through cache. The build does not need a Gemini key. Check for a **Published** line before continuing. Stay on the same node to reuse the build cache on retry.
+
+Publishing stores the image. To serve the pilot, use **one** of these two installation paths in the existing merit-gateway namespace.
+
+### Spin web interface
+
+1. Open [Rancher](https://rancher2.spin.nersc.gov/), select the cluster containing merit-api.lbl.gov and the m5216 project. In Storage → Secrets create an Opaque secret named `merit-gemini-provider` with a field named `GEMINI_API_KEY`. Enter the value only in that secret editor.
+2. On Perlmutter run `cat runs/gemini-workload.yaml`. Paste only that file into Rancher's Import YAML editor. The file contains a dedicated 2 GiB PVC, Deployment and Service, with NERSC defaults `registry-nersc` and `nfs-client-vast`. Verify these names against the namespace before importing. Confirm the new merit-gemini workload is ready and the log shows a successful Flash-Lite probe. Startup makes three small, potentially billable API calls.
+3. On Perlmutter run `cat runs/gemini-ingress.yaml`. Verify nginx matches the existing ingress class and that the existing host has HTTPS. Import this second file for the new prefix only. If a named TLS secret is needed, render with `python3 scripts/commercial_deploy.py --offline --storage-class nfs-client-vast --pull-secret registry-nersc --ingress-class nginx --tls-secret NAME` using the existing secret name. Never edit the existing gateway or replace its image. If duplicate host rules are refused, stop and check with the ingress owner.
+4. Follow the live verification steps below. The pilot accepts any authenticated MERIT workspace user. Set provider quotas before opening the route.
+
+### Spin CLI with an existing Rancher login
+
+On the same Perlmutter node, load Spin and verify the project, namespace and ingress first. If the CLI is not authenticated use the web interface above or follow the [Rancher CLI instructions](https://docs.nersc.gov/services/spin/cli/). Keep tokens private.
+
+```bash
+module load spin/2.0 &&
+rancher project &&
+rancher kubectl -n merit-gateway get ingress,svc,pvc &&
+python3 scripts/commercial_deploy.py --rancher --storage-class nfs-client-vast
+```
+
+Review the rendered resources. When ready, run the following only for a first install. It validates the new objects, prompts privately for the key if the secret is missing and waits for readiness before creating the pilot route.
+
+```bash
+python3 scripts/commercial_deploy.py --rancher --storage-class nfs-client-vast --install
+```
+
+See the [NERSC registry](https://docs.nersc.gov/development/containers/registry/) and [Spin storage](https://docs.nersc.gov/services/spin/storage/) guides.
+
 ## Mac or Linux workstation
 
 Start in the root of a clean checkout of `feat/commercial-models`. Use Git and either uv or Python 3.9+ with venv and pip. If uv is missing the launcher installs it inside .venv/uv-bootstrap with longer network timeouts and download retries. This works with the Mac command line tools without Homebrew. Rerun the same command after a network interruption. The separate MERIT environment uses Python 3.12. Start with `bash scripts/commercial.sh` for manual use in your existing browser.
@@ -24,7 +66,7 @@ bash scripts/commercial.sh --demo
 
 It opens Chromium, reloads during investigation, checks both acknowledgments and reloads after each reply. The browser stays open for further discussion. The sanitized receipt is saved to `runs/merit-<id>.json`. For manual local use, run `bash scripts/commercial.sh` and open http://127.0.0.1:8765/. Local mode binds only loopback, uses browser-scoped ownership and does not test Globus. Keep it off public networks. Local tests use synthetic responses. Production has no synthetic fallback.
 
-## Publish from a Docker workstation
+## Alternative build on a Docker workstation
 
 Use a Docker host authorized for the NERSC registry. The script builds for linux/amd64, runs the native fixture suite under the observed gateway UID/GID with container networking disabled, pushes only the separate image and records its immutable reference in runs/commercial-image.txt.
 
@@ -33,7 +75,7 @@ docker login registry.nersc.gov
 bash scripts/commercial_publish.sh
 ```
 
-## Install on the cluster
+## Alternative install with direct kubectl access
 
 Run the next commands on a workstation with kubectl configured for the right Rancher cluster and access to the merit-gateway namespace. The existing gateway container has no kubectl. Review the selected cluster, ingress class, host TLS configuration, registry pull secret name, UID/GID permissions and default storage class. Existing ingress rules must permit another resource with a more specific path for the same host. The pilot needs HTTPS egress to merit-api.lbl.gov, api.openalex.org and generativelanguage.googleapis.com. The storage must support POSIX locking and SQLite.
 
@@ -46,16 +88,6 @@ python3 scripts/commercial_deploy.py --install
 ```
 
 The first Python command renders only. The second validates the new resources with server dry runs, prompts privately if the dedicated Secret is absent, creates a PVC, Deployment and Service, waits for readiness, and only then creates the new path. Use `--storage-class`, `--ingress-class`, `--pull-secret` and `--tls-secret` to specify names when discovery is insufficient. The installer uses create-only semantics. If a step fails, inspect the resources already created before resuming. Keep the PVC.
-
-### Rancher UI without kubectl
-
-From the checkout on the publishing workstation run
-
-```bash
-python3 scripts/commercial_deploy.py --offline
-```
-
-Supply the same optional class and secret name flags if required by the existing ingress or registry. The two output files are YAML streams using JSON syntax. Under the merit-gateway namespace, create a separate opaque Secret named merit-gemini-provider with one key named GEMINI_API_KEY. Enter the value only in the secret editor. Import runs/gemini-workload.yaml first. Confirm merit-gemini is ready and logs show a passed Flash-Lite probe. Then import runs/gemini-ingress.yaml. Leave the existing ingress unchanged. If the cluster rejects a second ingress for the same host, stop before changing the production route and consult the ingress owner.
 
 ## Verify the live route
 

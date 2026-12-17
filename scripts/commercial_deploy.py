@@ -13,11 +13,12 @@ HOST = "merit-api.lbl.gov"
 PATH = "/api/workspace/v1/gemini"
 LABEL = {"app.kubernetes.io/name": NAME}
 SECRET = NAME + "-provider"
+KUBECTL = ["kubectl"]
 
 
 def kubectl(*args, value=None):
     return subprocess.run(
-        ["kubectl", "-n", NS, *args],
+        [*KUBECTL, "-n", NS, *args],
         input=json.dumps(value) if value else None,
         text=True,
         stdout=subprocess.PIPE,
@@ -169,6 +170,9 @@ def discover():
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--image")
+    p.add_argument(
+        "--rancher", action="store_true", help="Use rancher kubectl on NERSC Spin"
+    )
     p.add_argument("--storage-class")
     p.add_argument("--ingress-class")
     p.add_argument("--tls-secret")
@@ -182,12 +186,16 @@ def main():
         help="Create the new resources in the active kubectl context",
     )
     args = p.parse_args()
+    if args.rancher:
+        KUBECTL[:] = ["rancher", "kubectl"]
     if args.offline and args.install:
         p.error("Use a single deployment mode")
     root = Path(__file__).resolve().parents[1] / "runs"
     root.mkdir(exist_ok=True)
     image = args.image or (root / "commercial-image.txt").read_text().strip()
     cls, tls, pulls = (None, None, []) if args.offline else discover()
+    if args.rancher and not pulls:
+        pulls = [{"name": "registry-nersc"}]
     resources_list = resources(
         image,
         args.ingress_class or cls,

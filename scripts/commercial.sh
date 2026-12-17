@@ -6,6 +6,8 @@ root="$(pwd -P)"
 base="$root/.venv/commercial"
 export PYTHONPATH="$root/src:$root" LITELLM_LOCAL_MODEL_COST_MAP=True
 export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-300}" UV_HTTP_RETRIES="${UV_HTTP_RETRIES:-8}"
+# On managed Macs include the trust roots configured in Keychain.
+if [[ $(uname -s) == Darwin ]]; then export UV_SYSTEM_CERTS="${UV_SYSTEM_CERTS:-true}"; fi
 if ! command -v uv >/dev/null; then
     bootstrap="$root/.venv/uv-bootstrap"
     if [[ ! -x "$bootstrap/bin/uv" ]]; then
