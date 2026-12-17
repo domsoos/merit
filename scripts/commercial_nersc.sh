@@ -37,6 +37,6 @@ mkdir -p runs
 printf '%s\n' "$repo@$digest" > "runs/commercial-image-$sha.txt"
 cp "runs/commercial-image-$sha.txt" runs/commercial-image.txt
 echo "Published $repo@$digest"
-python3 scripts/commercial_deploy.py --offline --image "$repo@$digest" \
+python3 scripts/commercial_deploy.py --rancher --offline --image "$repo@$digest" \
     --storage-class nfs-client-vast --ingress-class nginx --pull-secret registry-nersc
-echo 'Rancher import files prepared. No changes made to Spin.'
+echo 'Import runs/gemini-workload.yaml first. After readiness paste scripts/commercial_route.sh into the Rancher cluster shell. No changes made to Spin.'

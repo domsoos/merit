@@ -22,7 +22,7 @@ Publishing stores the image. To serve the pilot, use **one** of these two instal
 
 1. Open [Rancher](https://rancher2.spin.nersc.gov/), select the cluster containing merit-api.lbl.gov and the m5216 project. In Storage → Secrets create an Opaque secret named `merit-gemini-provider` with a field named `GEMINI_API_KEY`. Enter the value only in that secret editor.
 2. On Perlmutter run `cat runs/gemini-workload.yaml`. Paste only that file into Rancher's Import YAML editor. The file contains a dedicated 2 GiB PVC, Deployment and Service, with NERSC defaults `registry-nersc` and `nfs-client-vast`. Verify these names against the namespace before importing. Confirm the new merit-gemini workload is ready and the log shows a successful Flash-Lite probe. Startup makes three small, potentially billable API calls.
-3. On Perlmutter run `cat runs/gemini-ingress.yaml`. Verify nginx matches the existing ingress class and that the existing host has HTTPS. Import this second file for the new prefix only. If a named TLS secret is needed, render with `python3 scripts/commercial_deploy.py --offline --storage-class nfs-client-vast --pull-secret registry-nersc --ingress-class nginx --tls-secret NAME` using the existing secret name. Never edit the existing gateway or replace its image. If duplicate host rules are refused, stop and check with the ingress owner.
+3. On Perlmutter run `cat scripts/commercial_route.sh` and paste that whole block into the Rancher **cluster shell**. Spin requires the generated hostname on each Ingress (ING-002). MERIT already has an Ingress named `ingress` with the Spin hostname and the public hostname. The script locates the public rule by name, checks for a duplicate prefix and uses a server dry run before appending one route. A version or host change aborts the patch. Existing paths, certificates and deployment images stay in place. Ignore any old `runs/gemini-ingress.yaml` on Spin. A deployed pilot with a healthy pod only needs this routing step.
 4. Follow the live verification steps below. The pilot accepts any authenticated MERIT workspace user. Set provider quotas before opening the route.
 
 ### Spin CLI with an existing Rancher login
@@ -36,7 +36,7 @@ rancher kubectl -n merit-gateway get ingress,svc,pvc &&
 python3 scripts/commercial_deploy.py --rancher --storage-class nfs-client-vast
 ```
 
-Review the rendered resources. When ready, run the following only for a first install. It validates the new objects, prompts privately for the key if the secret is missing and waits for readiness before creating the pilot route.
+Review the rendered resources. When ready, run the following only for a first install. It validates the new objects, prompts privately for the key if the secret is missing and waits for readiness before appending the pilot route to the existing Ingress.
 
 ```bash
 python3 scripts/commercial_deploy.py --rancher --storage-class nfs-client-vast --install
@@ -56,7 +56,7 @@ rancher kubectl -n merit-gateway patch deployment merit-gemini --type=strategic 
 rancher kubectl -n merit-gateway rollout status deployment/merit-gemini --timeout=8m
 ```
 
-The Deployment replaces the pod automatically. The image, Secret, storage claim and gateway stay in place. Check Events on the replacement pod if it fails. Wait for 1/1 Ready before importing the ingress. Any local manifests from before the fix should be regenerated with the updated script and the original digest.
+The Deployment replaces the pod automatically. The image, Secret, storage claim and gateway stay in place. Check Events on the replacement pod if it fails. Wait for 1/1 Ready before adding the route. Any local manifests from before the fix should be regenerated with the updated script and the original digest.
 
 ### If a 2.5 Flash-Lite startup check returns GEMINI_HTTP_404
 
@@ -68,7 +68,7 @@ kubectl -n merit-gateway rollout status deployment/merit-gemini --timeout=120s
 kubectl -n merit-gateway logs deployment/merit-gemini --tail=30
 ```
 
-Wait for a passed probe and 1/1 Ready before importing the ingress. A connection refusal at /healthz is expected while the startup checks run. If the process exits, check the preceding failure in the pod logs.
+Wait for a passed probe and 1/1 Ready before adding the route. A connection refusal at /healthz is expected while the startup checks run. If the process exits, check the preceding failure in the pod logs.
 
 ## Mac or Linux workstation
 
@@ -101,7 +101,7 @@ docker login registry.nersc.gov
 bash scripts/commercial_publish.sh
 ```
 
-## Alternative install with direct kubectl access
+## Alternative install with direct kubectl access outside Spin
 
 Run the next commands on a workstation with kubectl configured for the right Rancher cluster and access to the merit-gateway namespace. The existing gateway container has no kubectl. Review the selected cluster, ingress class, host TLS configuration, registry pull secret name, UID/GID permissions and default storage class. Existing ingress rules must permit another resource with a more specific path for the same host. The pilot needs HTTPS egress to merit-api.lbl.gov, api.openalex.org and generativelanguage.googleapis.com. The storage must support POSIX locking and SQLite.
 
@@ -138,4 +138,4 @@ curl -sS -o /dev/null -w '%{http_code}\n' "$base/config"
 * This portable experiment pulls up to 40 OpenAlex results, reconstructs abstracts, deduplicates and uses local BM25 with doubled titles to select six. Optional OPENALEX_API_KEY applies to OpenAlex. This differs from the deployed MESH/Qwen stack. Gemini screens sources, with exact passage checks and the existing Community validators. Source identity and quotation matches cannot verify entailment, novelty or experimental validity.
 * The existing Direct, CoSci, Robin and Sakana commands run concurrently through per-runner loopback endpoints. CoSci uses its pinned patched source with five migrations and a single initial generation, reflection and native overview. Its tool set is restricted to recording functions. The blind proposal comes from its reviewed hypothesis table. Robin uses five candidates and ten pair comparisons. Sakana uses three roots and three expansions. No full-scale benchmark equivalence is claimed.
 * The provider uses Google's OpenAI-compatible endpoint. It drops seeds, uses default provider reasoning, records reported token counts, and bounds concurrency at three. A run including dialogue has a 100-attempt ceiling, a 650,000-token reservation budget and a 20-minute investigation deadline. Missing usage retains the reservation. The UTF-8 input estimate is conservative. These controls are per run, not a dollar cap. Configure provider project quotas separately. Startup probes count separately and may incur charges after restarts.
-* To disable the pilot, remove only its dedicated ingress and scale only the merit-gemini Deployment to zero. Retain its PVC for recovery. No changes to the production gateway or Glimmer are required.
+* To disable the pilot on Spin, remove only the `/api/workspace/v1/gemini` path under `merit-api.lbl.gov` from the shared Ingress and scale only the merit-gemini Deployment to zero. Never delete the shared Ingress. Retain its PVC for recovery. No changes to the production gateway or Glimmer are required.
