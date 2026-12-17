@@ -4,7 +4,9 @@ The pilot adds a separate service at `https://merit-api.lbl.gov/api/workspace/v1
 
 ## Mac or Linux workstation
 
-Start in the root of a clean checkout of `feat/commercial-models`. Git and uv are required for the local modes. On a Mac with Homebrew, run `brew install uv` if needed.
+Start in the root of a clean checkout of `feat/commercial-models`. Use Git and either uv or Python 3.9+ with venv and pip. If uv is missing the launcher installs it inside .venv/uv-bootstrap with longer network timeouts and download retries. This works with the Mac command line tools without Homebrew. Rerun the same command after a network interruption. The separate MERIT environment uses Python 3.12. Start with `bash scripts/commercial.sh` for manual use in your existing browser.
+
+Use `bash scripts/commercial.sh --test-all` to save a full local test report to runs/results.xml. See the [55-test baseline](verification/f2aadf6/) for the archived results. The following commands run the smaller offline suite, list models, and probe Gemini respectively.
 
 ```bash
 bash scripts/commercial.sh --test
