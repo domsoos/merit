@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MERIT · Research workspace</title><link rel="stylesheet" href="./style.css">
+<script src="./app.js" defer></script>
+</head>
+<body>
+<header><div class="bar"><a class="brand" href="./"><span>✳</span> MERIT</a><span id="model"></span>
+<select aria-label="Previous investigations" id="history"><option value="">Investigations</option></select>
+<a href="./" class="add">＋ New</a><button class="light" id="logout" hidden>Sign out of MERIT</button></div></header>
+<main>
+<div role="alert" id="error" hidden></div>
+<section id="start" hidden>
+<p class="eyebrow">Scientific discovery &nbsp; / &nbsp; Private workspace</p>
+<h1>Start an investigation</h1>
+<div class="grid">
+<form id="investigate" class="panel">
+<label for="question">Research question</label>
+<textarea id="question" rows="5" maxlength="2000" minlength="3" required></textarea>
+<label for="search">OpenAlex search terms</label><input id="search" maxlength="200" placeholder="Optional · derived from your question">
+<div class="row"><label for="level">Community protocol</label><select id="level"></select></div>
+<p id="summary"></p>
+<button type="submit">Run investigation</button>
+</form>
+<aside>
+<h2>What happens next</h2>
+<ol><li><b>Ground the question</b><p>Rank public abstracts with BM25. Check source quotations and record gaps.</p></li>
+<li><b>Generate four hypotheses</b><p>Direct, CoSci, Robin and Sakana work independently from one frozen evidence pack.</p></li>
+<li><b>Compare and synthesize</b><p>Review anonymous proposals under the selected protocol. Ask follow-ups in the same thread.</p></li></ol>
+<p class="note">Public data only. OpenAlex receives search terms. Google receives the question, evidence and dialogue. API charges may apply. Each run allows up to 100 requests and a 650k token budget including follow-ups.</p>
+</aside></div></section>
+<section id="run" hidden>
+<div class="row"><span class="eyebrow" id="meta"></span><button class="light" id="download">Save receipt</button></div>
+<h1 id="title"></h1>
+<div class="status" aria-live="polite"><strong id="state"></strong><span id="progress"></span></div>
+<div class="grid"><div id="findings"></div><aside><div id="sources"></div><div id="methods"></div></aside></div>
+<section id="thread" hidden><h2>Scientific dialogue</h2><small id="threadId"></small>
+<div id="messages" aria-live="polite"></div>
+<form id="follow"><label for="message">Ask the coordinator</label>
+<textarea rows="3" required minlength="3" maxlength="2000" id="message" placeholder="Which hypotheses disagree most about the measurement? Cite the papers."></textarea>
+<button type="submit">Send follow-up</button></form></section>
+</section></main>
+<footer>MERIT &nbsp; · &nbsp; Research hypotheses require independent validation.</footer>
+</body></html>

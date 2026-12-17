@@ -1,0 +1,10 @@
+**
+!services/commercial/**
+!services/gateway/live/live_store.py
+!src/merit/**
+!scripts/runners/**
+!scripts/commercial.sh
+!third_party/cosci/**
+!tests/commercial/**
+**/__pycache__
+**/*.pyc
