@@ -1,4 +1,4 @@
-"""Local launch with synthetic Gemini preflight before accepting investigations."""
+"""Check live Gemini generation with synthetic prompts before serving investigations."""
 
 import argparse
 import asyncio
@@ -109,8 +109,10 @@ def main():
         (
             m
             for m in (
-                "gemini-2.5-flash-lite",
                 "gemini-3.1-flash-lite",
+                "gemini-3.5-flash-lite",
+                # The catalog may include 2.5 for projects without prior usage.
+                "gemini-2.5-flash-lite",
             )
             if m in models
         ),
@@ -123,7 +125,17 @@ def main():
             "Choose --model from these accessible models: " + ", ".join(models)
         )
     print(f"Checking {model} with two short JSON messages and one function call.")
-    probe(model, models[model])
+    try:
+        probe(model, models[model])
+    except Failure as exc:
+        if str(exc) == "GEMINI_HTTP_404":
+            print(
+                f"Gemini listed {model}, but POST /v1beta/openai/chat/completions "
+                "returned 404. Check project model access or set MERIT_GEMINI_MODEL "
+                "to another available Flash-Lite model.",
+                file=sys.stderr,
+            )
+        raise
     if args.probe_only:
         return
     if not args.gateway:

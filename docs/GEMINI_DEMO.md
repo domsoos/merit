@@ -58,6 +58,18 @@ rancher kubectl -n merit-gateway rollout status deployment/merit-gemini --timeou
 
 The Deployment replaces the pod automatically. The image, Secret, storage claim and gateway stay in place. Check Events on the replacement pod if it fails. Wait for 1/1 Ready before importing the ingress. Any local manifests from before the fix should be regenerated with the updated script and the original digest.
 
+### If a 2.5 Flash-Lite startup check returns GEMINI_HTTP_404
+
+A model listing alone does not establish generation access. [Google documents a prior usage requirement for 2.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/deprecations). For the existing pilot image, use the following in the Rancher cluster shell if 3.1 Flash-Lite is available to your project. Changing the environment restarts only the Gemini deployment and repeats the billable startup check. Use the same model and revision for subsequent turns on a saved run.
+
+```bash
+kubectl -n merit-gateway set env deployment/merit-gemini MERIT_GEMINI_MODEL=gemini-3.1-flash-lite
+kubectl -n merit-gateway rollout status deployment/merit-gemini --timeout=120s
+kubectl -n merit-gateway logs deployment/merit-gemini --tail=30
+```
+
+Wait for a passed probe and 1/1 Ready before importing the ingress. A connection refusal at /healthz is expected while the startup checks run. If the process exits, check the preceding failure in the pod logs.
+
 ## Mac or Linux workstation
 
 Start in the root of a clean checkout of `feat/commercial-models`. Use Git and either uv or Python 3.9+ with venv and pip. If uv is missing the launcher installs it inside .venv/uv-bootstrap with longer network timeouts and download retries. This works with the Mac command line tools without Homebrew. Rerun the same command after a network interruption. The separate MERIT environment uses Python 3.12. Start with `bash scripts/commercial.sh` for manual use in your existing browser.
@@ -70,7 +82,7 @@ bash scripts/commercial.sh --list
 bash scripts/commercial.sh --probe-only
 ```
 
-The key prompt is hidden. A preconfigured GEMINI_API_KEY also works. Do not put credentials in Git, browser code, command arguments, chat or screenshots. The model list is discovery only. The probe uses two short JSON completions and one required function call. Default selection prefers gemini-2.5-flash-lite and then gemini-3.1-flash-lite if listed. Set MERIT_GEMINI_MODEL to a specific accessible Flash-Lite ID to override the order. The hosted service refuses a more expensive model family. Check your API quota, pricing and permitted data handling before launch. Paid calls are possible.
+The key prompt is hidden. A preconfigured GEMINI_API_KEY also works. Do not put credentials in Git, browser code, command arguments, chat or screenshots. The model list is discovery only. The probe uses two short JSON completions and one required function call. Default selection prefers gemini-3.1-flash-lite, then gemini-3.5-flash-lite, then gemini-2.5-flash-lite in the model catalog. A failed probe stops startup without silently changing the model. Set MERIT_GEMINI_MODEL to a specific accessible Flash-Lite ID to override the order. The hosted service refuses a more expensive model family. Check your API quota, pricing and permitted data handling before launch. Paid calls are possible.
 
 For a private rehearsal that submits the example and two questions automatically, run
 
