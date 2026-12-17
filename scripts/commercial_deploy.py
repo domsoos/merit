@@ -62,8 +62,6 @@ def resources(image, ingress_class, tls, pulls, storage_class):
         "imagePullSecrets": pulls,
         "securityContext": {
             "runAsNonRoot": True,
-            "runAsUser": 115007,
-            "runAsGroup": 112800,
             "fsGroup": 112800,
             "seccompProfile": {"type": "RuntimeDefault"},
         },
@@ -73,6 +71,10 @@ def resources(image, ingress_class, tls, pulls, storage_class):
                 "image": image,
                 "ports": [{"containerPort": 8765}],
                 "securityContext": {
+                    # Keep the UID/GID pair off the Spin pod sandbox. Only the
+                    # shared volume group belongs in the pod security context.
+                    "runAsUser": 115007,
+                    "runAsGroup": 112800,
                     "allowPrivilegeEscalation": False,
                     "capabilities": {"drop": ["ALL"]},
                 },

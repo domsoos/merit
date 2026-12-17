@@ -44,6 +44,20 @@ python3 scripts/commercial_deploy.py --rancher --storage-class nfs-client-vast -
 
 See the [NERSC registry](https://docs.nersc.gov/development/containers/registry/) and [Spin storage](https://docs.nersc.gov/services/spin/storage/) guides.
 
+### Repair an existing Gemini deployment after FailedCreatePodSandBox
+
+If Events says `runAsGroup is specified without a runAsUser`, the runtime rejected the pod sandbox before application startup. Keep `fsGroup: 112800` on the pod and set both process IDs on the Gemini container. In Rancher edit the **merit-gemini Deployment** YAML. Remove `runAsUser` and `runAsGroup` from `spec.template.spec.securityContext` if present. Under the existing `securityContext` of the `merit-gemini` container set `runAsUser: 115007` and `runAsGroup: 112800`. Preserve the remaining security settings.
+
+Alternatively, with the Spin module loaded and Rancher already authenticated to the affected cluster, run this targeted patch once on Perlmutter.
+
+```bash
+rancher kubectl -n merit-gateway patch deployment merit-gemini --type=strategic \
+  -p '{"spec":{"template":{"spec":{"securityContext":{"runAsUser":null,"runAsGroup":null},"containers":[{"name":"merit-gemini","securityContext":{"runAsUser":115007,"runAsGroup":112800}}]}}}}' &&
+rancher kubectl -n merit-gateway rollout status deployment/merit-gemini --timeout=8m
+```
+
+The Deployment replaces the pod automatically. The image, Secret, storage claim and gateway stay in place. Check Events on the replacement pod if it fails. Wait for 1/1 Ready before importing the ingress. Any local manifests from before the fix should be regenerated with the updated script and the original digest.
+
 ## Mac or Linux workstation
 
 Start in the root of a clean checkout of `feat/commercial-models`. Use Git and either uv or Python 3.9+ with venv and pip. If uv is missing the launcher installs it inside .venv/uv-bootstrap with longer network timeouts and download retries. This works with the Mac command line tools without Homebrew. Rerun the same command after a network interruption. The separate MERIT environment uses Python 3.12. Start with `bash scripts/commercial.sh` for manual use in your existing browser.
