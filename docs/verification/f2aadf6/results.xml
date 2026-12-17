@@ -1,0 +1,60 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="pytest tests">
+  <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="62" time="13.688" timestamp="2026-12-17T13:44:17.639145-05:00">
+    <testcase classname="tests.commercial.test_commercial" name="test_native_community_and_restart" time="7.417" />
+    <testcase classname="tests.commercial.test_commercial" name="test_protocols" time="0.240" />
+    <testcase classname="tests.commercial.test_commercial" name="test_no_evidence" time="0.130" />
+    <testcase classname="tests.commercial.test_commercial" name="test_bad_quotation" time="0.011" />
+    <testcase classname="tests.commercial.test_commercial" name="test_provider_translation" time="0.004" />
+    <testcase classname="tests.commercial.test_commercial" name="test_gateway_login_and_session_ownership" time="0.154" />
+    <testcase classname="tests.test_gateway_sfapi_lifecycle.GatewaySfapiTests" name="test_submission_exception" time="0.006" />
+    <testcase classname="tests.test_gateway_sfapi_lifecycle.GatewaySfapiTests" name="test_successful_submission" time="0.010" />
+    <testcase classname="tests.test_gateway_sfapi_lifecycle.GatewaySfapiTests" name="test_terminal_failure_states" time="0.029" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_canonical_and_live_credentials_conflict" time="0.001" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_canonical_credential_used_for_recovery" time="0.001" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_conflicting_credentials_rejected" time="0.001" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_invalid_legacy_credential_rejected" time="0.001" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_legacy_session_authentication" time="0.008" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_recovery_authenticates_all_requests" time="0.001" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_recovery_rejects_invalid_key" time="0.001" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_recovery_rejects_unbound_origin" time="0.001" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_recovery_requires_canonical_binding" time="0.001" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_session_environment_binding" time="0.000" />
+    <testcase classname="tests.test_native_session_auth.SessionAuthenticationTests" name="test_session_environment_rejects_conflict" time="0.000" />
+    <testcase classname="tests.test_research_revisions.RevisionTests" name="test_concurrent_publication" time="0.025" />
+    <testcase classname="tests.test_research_revisions.RevisionTests" name="test_duplicate_turn_conflict" time="0.007" />
+    <testcase classname="tests.test_research_revisions.RevisionTests" name="test_followup_preserves_original" time="0.009" />
+    <testcase classname="tests.test_research_revisions.RevisionTests" name="test_idempotent_publication" time="0.005" />
+    <testcase classname="tests.test_research_revisions.RevisionTests" name="test_incomplete_result_rejected" time="0.005" />
+    <testcase classname="tests.test_research_revisions.RevisionTests" name="test_initial_revision" time="0.005" />
+    <testcase classname="tests.test_research_revisions.RevisionTests" name="test_original_revision_immutable" time="0.005" />
+    <testcase classname="tests.test_research_revisions.RevisionTests" name="test_restart_restores_history" time="0.007" />
+    <testcase classname="tests.test_research_revisions.RevisionTests" name="test_stale_parent_rejected" time="0.004" />
+    <testcase classname="tests.test_review_portal.PortalTests" name="test_full_flow" time="0.048" />
+    <testcase classname="tests.test_robin_ranking_recovery.RankingTests" name="test_complete_recovery" time="0.002" />
+    <testcase classname="tests.test_robin_ranking_recovery.RankingTests" name="test_duplicate_pair_rejected" time="0.001" />
+    <testcase classname="tests.test_robin_ranking_recovery.RankingTests" name="test_empty_reasoning_rejected" time="0.001" />
+    <testcase classname="tests.test_robin_ranking_recovery.RankingTests" name="test_existing_processor_agreement" time="0.001" />
+    <testcase classname="tests.test_robin_ranking_recovery.RankingTests" name="test_invalid_title_rejected" time="0.001" />
+    <testcase classname="tests.test_robin_ranking_recovery.RankingTests" name="test_missing_comparison_rejected" time="0.001" />
+    <testcase classname="tests.test_robin_ranking_recovery.RankingTests" name="test_parenthesized_candidate_title" time="0.001" />
+    <testcase classname="tests.test_robin_ranking_recovery.RankingTests" name="test_processor_disagreement_rejected" time="0.001" />
+    <testcase classname="tests.test_robin_ranking_recovery.RankingTests" name="test_ranking_winner_preserved" time="0.003" />
+    <testcase classname="tests.test_sakana_recovery.RecoveryTests" name="test_context_limit_respected" time="0.001" />
+    <testcase classname="tests.test_sakana_recovery.RecoveryTests" name="test_no_context_headroom" time="0.001" />
+    <testcase classname="tests.test_sakana_recovery.RecoveryTests" name="test_normal_response" time="0.001" />
+    <testcase classname="tests.test_sakana_recovery.RecoveryTests" name="test_other_stages_do_not_expand_budget" time="0.001" />
+    <testcase classname="tests.test_sakana_recovery.RecoveryTests" name="test_recovery_budget" time="0.001" />
+    <testcase classname="tests.test_sakana_recovery.RecoveryTests" name="test_transport_failure_accounting" time="0.002" />
+    <testcase classname="tests.test_sakana_recovery.RecoveryTests" name="test_unknown_prompt_usage" time="0.001" />
+    <testcase classname="tests.test_scientific_execution.ExecutionTests" name="test_changed_blind_hypothesis_rejected" time="0.007" />
+    <testcase classname="tests.test_scientific_execution.ExecutionTests" name="test_changed_evidence_rejected" time="0.007" />
+    <testcase classname="tests.test_scientific_execution.ExecutionTests" name="test_changed_restored_revision_rejected" time="0.013" />
+    <testcase classname="tests.test_scientific_execution.ExecutionTests" name="test_incomplete_community_not_published" time="0.014" />
+    <testcase classname="tests.test_scientific_execution.ExecutionTests" name="test_missing_native_output_rejected" time="0.006" />
+    <testcase classname="tests.test_scientific_execution.ExecutionTests" name="test_model_and_evidence_forwarded" time="0.011" />
+    <testcase classname="tests.test_scientific_execution.ExecutionTests" name="test_repeated_completion_is_idempotent" time="0.017" />
+    <testcase classname="tests.test_scientific_execution.ExecutionTests" name="test_restore_binding" time="0.015" />
+    <testcase classname="tests.test_scientific_execution.ExecutionTests" name="test_revision_published_before_dialogue" time="0.012" />
+  </testsuite>
+</testsuites>
