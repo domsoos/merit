@@ -1,0 +1,126 @@
+{
+  "run_id": "f41e9fc9a0789210ab4ccb06d8b73c58",
+  "thread_id": "a7026e144f5bd51907f6b7c8f4df49d9",
+  "model": "gemini-2.5-flash-lite",
+  "backend": "test_fixture",
+  "protocol": "C1",
+  "commit": "f2aadf67bc67d0f8f3065b5f554d690248574a99",
+  "created": 1797528415.06231,
+  "protocol_version": "merit-website-community-v1",
+  "model_info": {
+    "inputTokenLimit": 1048576,
+    "outputTokenLimit": 16384,
+    "version": "test"
+  },
+  "state": "COMPLETED",
+  "scientific_revision_id": "469b6522ffb8f2d137f25a3e760cb047cdd40b4743e8413837be79f18aa78a69",
+  "evidence_sha256": "60d7fcf93a2ca2b2fa478feb18febac22259f738c8dc04270eb461dbe1a6bc38",
+  "verdict": "ADEQUATE",
+  "retrieved_at": "2026-12-17T17:08:10.961155+00:00",
+  "reranker": "BM25-abstract-title2-v1",
+  "candidates": 39,
+  "accounting": {
+    "attempt_responses": 5,
+    "known_total_tokens": 75,
+    "total_tokens": 75,
+    "unknown_usage_attempts": 0
+  },
+  "community_executed": true,
+  "source_ids": [
+    "https://openalex.org/W7213950477"
+  ],
+  "gap_count": 2,
+  "stages": [
+    "01-cross_review-A",
+    "02-cross_review-B",
+    "03-cross_review-C",
+    "04-cross_review-D",
+    "05-synthesis-coordinator"
+  ],
+  "native": {
+    "cosci": {
+      "elapsed_seconds": 6.988,
+      "exit_status": 0,
+      "observed_evidence_sha256": "60d7fcf93a2ca2b2fa478feb18febac22259f738c8dc04270eb461dbe1a6bc38",
+      "output_sha256": "d84a40ac6e0bf5fa4636221a46d1898742468b8d2d8bf1b6a74bd43b5c37b453",
+      "system": "cosci",
+      "usage": {
+        "attempts": 4,
+        "completion_tokens": 20,
+        "known_tokens": 60,
+        "prompt_tokens": 40,
+        "unknown": 0
+      },
+      "validated": true
+    },
+    "direct": {
+      "elapsed_seconds": 0.953,
+      "exit_status": 0,
+      "observed_evidence_sha256": "60d7fcf93a2ca2b2fa478feb18febac22259f738c8dc04270eb461dbe1a6bc38",
+      "output_sha256": "8ddfd921fd1ae941990e41feefa9ba25c1ae3c86a396cf14d24b08777da356c4",
+      "system": "direct",
+      "usage": {
+        "attempts": 1,
+        "completion_tokens": 5,
+        "known_tokens": 15,
+        "prompt_tokens": 10,
+        "unknown": 0
+      },
+      "validated": true
+    },
+    "robin": {
+      "elapsed_seconds": 9.669,
+      "exit_status": 0,
+      "observed_evidence_sha256": "60d7fcf93a2ca2b2fa478feb18febac22259f738c8dc04270eb461dbe1a6bc38",
+      "output_sha256": "6b778048e099b8d8ef96edc55915acfaf32150b11cad159049ba307d847dee75",
+      "system": "robin",
+      "usage": {
+        "attempts": 11,
+        "completion_tokens": 55,
+        "known_tokens": 165,
+        "prompt_tokens": 110,
+        "unknown": 0
+      },
+      "validated": true
+    },
+    "sakana": {
+      "elapsed_seconds": 0.933,
+      "exit_status": 0,
+      "observed_evidence_sha256": "60d7fcf93a2ca2b2fa478feb18febac22259f738c8dc04270eb461dbe1a6bc38",
+      "output_sha256": "54126de67de09d991d50c2196212ca3120b2b63b2b2d91b5c7ec2cee2d10d664",
+      "system": "sakana",
+      "usage": {
+        "attempts": 11,
+        "completion_tokens": 55,
+        "known_tokens": 165,
+        "prompt_tokens": 110,
+        "unknown": 0
+      },
+      "validated": true
+    }
+  },
+  "usage": {
+    "attempts": 35,
+    "unknown": 0,
+    "known_tokens": 525,
+    "prompt_tokens": 350,
+    "completion_tokens": 175
+  },
+  "seed_forwarded": false,
+  "turns": [
+    {
+      "turn_id": "9b870e2101654321b39cbf02157e9fd5",
+      "state": "ANSWERED",
+      "sources": [
+        7213950477
+      ]
+    },
+    {
+      "turn_id": "cef595eb5fdc48a1bc02673692cf7325",
+      "state": "ANSWERED",
+      "sources": [
+        7213950477
+      ]
+    }
+  ]
+}
