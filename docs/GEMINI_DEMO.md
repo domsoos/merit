@@ -2,9 +2,98 @@
 
 The pilot adds a separate service at `https://merit-api.lbl.gov/api/workspace/v1/gemini/`. This is the intended address after installation. The homepage, existing gateway, review portal, Glimmer runners and published reproduction stay in place. Never copy this checkout over the deployed gateway. The public development branch lacks its workspace router and release overlays.
 
+## Update a running Spin pilot
+
+Inside the existing commercial checkout on a Perlmutter login node, run
+
+```bash
+git pull --ff-only &&
+bash scripts/commercial_nersc.sh --update
+```
+
+After a successful push, paste the three printed kubectl lines in the Rancher cluster shell. This changes only the merit-gemini image by digest. It retains the existing route, storage, Secret and model override. The single replica restarts and runs the live probe. Finish active investigations and turns before updating. Leave the gateway running. Do not reimport the original manifests. If the updated deployment cannot start, inspect logs and restore the previous working Gemini revision with Rancher.
+
+## Long briefs and evidence checks
+
+The question field accepts up to 12,000 characters. Longer pastes remain editable and cannot be submitted until shortened. The run page shows a compact title and an expandable brief. Follow-ups remain limited to 2,000 characters. Give explicit OpenAlex terms up to 200 characters for long briefs. Use only public data approved for the external providers.
+
+Choose **Algorithms and systems** for Community review focused on invariants, cost models, proof obligations, counterexamples and baselines. The evidence reviewer in this mode asks whether a published method, constraint or baseline grounds a falsifiable comparison for a central research question. It records untested targets and missing benchmarks as gaps. Materials remains the default. Both modes use the same four runners, stage schedule, evidence checks and scientific validators. New receipts record the evidence review policy and chosen focus, plus the community policy hash when available. Neither mode executes proposed experiments or verifies mathematical proofs.
+
+The evidence reviewer selects paper-specific passage IDs. The server resolves the OpenAlex ID and exact passage locally, then checks the passage against the original abstract with whitespace normalized. Invalid selections receive targeted feedback, with at most three structured review attempts. An invalid output fails closed. A valid review without qualifying evidence pauses generation. Exact source matching does not establish scientific entailment.
+
+## Publish on Perlmutter and deploy on Spin
+
+Use a Perlmutter login node for this entire block. The Mac and gateway shell are unnecessary. Run from a new directory so the existing Glimmer and reproduction checkouts stay untouched.
+
+```bash
+cd "$HOME" &&
+release=$(mktemp -d "$HOME/merit-spin.XXXXXXXX") &&
+git clone --single-branch --branch feat/commercial-models https://github.com/domsoos/merit.git "$release" &&
+cd "$release" &&
+bash scripts/commercial_nersc.sh
+```
+
+The script logs in to registry.nersc.gov through podman-hpc. Use your own NERSC registry credentials there. It builds the committed files on that node, tests the four native generators with simulated responses, repeats the suite as UID 10001, pushes only m5216/domsoos/merit-gemini and saves the registry digest to runs/commercial-image.txt. Python 3.12 comes from the NERSC pull-through cache. The build does not need a Gemini key. Check for a **Published** line before continuing. Stay on the same node to reuse the build cache on retry.
+
+Publishing stores the image. To serve the pilot, use **one** of these two installation paths in the existing merit-gateway namespace.
+
+### Spin web interface
+
+1. Open [Rancher](https://rancher2.spin.nersc.gov/), select the cluster containing merit-api.lbl.gov and the m5216 project. In Storage → Secrets create an Opaque secret named `merit-gemini-provider` with a field named `GEMINI_API_KEY`. Enter the value only in that secret editor.
+2. On Perlmutter run `cat runs/gemini-workload.yaml`. Paste only that file into Rancher's Import YAML editor. The file contains a dedicated 2 GiB PVC, Deployment and Service, with NERSC defaults `registry-nersc` and `nfs-client-vast`. Verify these names against the namespace before importing. Confirm the new merit-gemini workload is ready and the log shows a successful Flash-Lite probe. Startup makes three small, potentially billable API calls.
+3. On Perlmutter run `cat scripts/commercial_route.sh` and paste that whole block into the Rancher **cluster shell**. Spin requires the generated hostname on each Ingress (ING-002). MERIT already has an Ingress named `ingress` with the Spin hostname and the public hostname. The script locates the public rule by name, checks for a duplicate prefix and uses a server dry run before appending one route. A version or host change aborts the patch. Existing paths, certificates and deployment images stay in place. Ignore any old `runs/gemini-ingress.yaml` on Spin. A deployed pilot with a healthy pod only needs this routing step.
+4. Follow the live verification steps below. The pilot accepts any authenticated MERIT workspace user. Set provider quotas before opening the route.
+
+### Spin CLI with an existing Rancher login
+
+On the same Perlmutter node, load Spin and verify the project, namespace and ingress first. If the CLI is not authenticated use the web interface above or follow the [Rancher CLI instructions](https://docs.nersc.gov/services/spin/cli/). Keep tokens private.
+
+```bash
+module load spin/2.0 &&
+rancher project &&
+rancher kubectl -n merit-gateway get ingress,svc,pvc &&
+python3 scripts/commercial_deploy.py --rancher --storage-class nfs-client-vast
+```
+
+Review the rendered resources. When ready, run the following only for a first install. It validates the new objects, prompts privately for the key if the secret is missing and waits for readiness before appending the pilot route to the existing Ingress.
+
+```bash
+python3 scripts/commercial_deploy.py --rancher --storage-class nfs-client-vast --install
+```
+
+See the [NERSC registry](https://docs.nersc.gov/development/containers/registry/) and [Spin storage](https://docs.nersc.gov/services/spin/storage/) guides.
+
+### Repair an existing Gemini deployment after FailedCreatePodSandBox
+
+If Events says `runAsGroup is specified without a runAsUser`, the runtime rejected the pod sandbox before application startup. Keep `fsGroup: 112800` on the pod and set both process IDs on the Gemini container. In Rancher edit the **merit-gemini Deployment** YAML. Remove `runAsUser` and `runAsGroup` from `spec.template.spec.securityContext` if present. Under the existing `securityContext` of the `merit-gemini` container set `runAsUser: 115007` and `runAsGroup: 112800`. Preserve the remaining security settings.
+
+Alternatively, with the Spin module loaded and Rancher already authenticated to the affected cluster, run this targeted patch once on Perlmutter.
+
+```bash
+rancher kubectl -n merit-gateway patch deployment merit-gemini --type=strategic \
+  -p '{"spec":{"template":{"spec":{"securityContext":{"runAsUser":null,"runAsGroup":null},"containers":[{"name":"merit-gemini","securityContext":{"runAsUser":115007,"runAsGroup":112800}}]}}}}' &&
+rancher kubectl -n merit-gateway rollout status deployment/merit-gemini --timeout=8m
+```
+
+The Deployment replaces the pod automatically. The image, Secret, storage claim and gateway stay in place. Check Events on the replacement pod if it fails. Wait for 1/1 Ready before adding the route. Any local manifests from before the fix should be regenerated with the updated script and the original digest.
+
+### If a 2.5 Flash-Lite startup check returns GEMINI_HTTP_404
+
+A model listing alone does not establish generation access. [Google documents a prior usage requirement for 2.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/deprecations). For the existing pilot image, use the following in the Rancher cluster shell if 3.1 Flash-Lite is available to your project. Changing the environment restarts only the Gemini deployment and repeats the billable startup check. Use the same model and revision for subsequent turns on a saved run.
+
+```bash
+kubectl -n merit-gateway set env deployment/merit-gemini MERIT_GEMINI_MODEL=gemini-3.1-flash-lite
+kubectl -n merit-gateway rollout status deployment/merit-gemini --timeout=120s
+kubectl -n merit-gateway logs deployment/merit-gemini --tail=30
+```
+
+Wait for a passed probe and 1/1 Ready before adding the route. A connection refusal at /healthz is expected while the startup checks run. If the process exits, check the preceding failure in the pod logs.
+
 ## Mac or Linux workstation
 
-Start in the root of a clean checkout of `feat/commercial-models`. Git and uv are required for the local modes. On a Mac with Homebrew, run `brew install uv` if needed.
+Start in the root of a clean checkout of `feat/commercial-models`. Use Git and either uv or Python 3.9+ with venv and pip. If uv is missing the launcher installs it inside .venv/uv-bootstrap with longer network timeouts and download retries. This works with the Mac command line tools without Homebrew. Rerun the same command after a network interruption. The separate MERIT environment uses Python 3.12. Start with `bash scripts/commercial.sh` for manual use in your existing browser.
+
+Use `bash scripts/commercial.sh --test-all` to save a full local test report to runs/results.xml. See the [55-test baseline](verification/f2aadf6/) for the archived results. The following commands run the smaller offline suite, list models, and probe Gemini respectively.
 
 ```bash
 bash scripts/commercial.sh --test
@@ -12,7 +101,7 @@ bash scripts/commercial.sh --list
 bash scripts/commercial.sh --probe-only
 ```
 
-The key prompt is hidden. A preconfigured GEMINI_API_KEY also works. Do not put credentials in Git, browser code, command arguments, chat or screenshots. The model list is discovery only. The probe uses two short JSON completions and one required function call. Default selection prefers gemini-2.5-flash-lite and then gemini-3.1-flash-lite if listed. Set MERIT_GEMINI_MODEL to a specific accessible Flash-Lite ID to override the order. The hosted service refuses a more expensive model family. Check your API quota, pricing and permitted data handling before launch. Paid calls are possible.
+The key prompt is hidden. A preconfigured GEMINI_API_KEY also works. Do not put credentials in Git, browser code, command arguments, chat or screenshots. The model list is discovery only. The probe uses two short JSON completions and one required function call. Default selection prefers gemini-3.1-flash-lite, then gemini-3.5-flash-lite, then gemini-2.5-flash-lite in the model catalog. A failed probe stops startup without silently changing the model. Set MERIT_GEMINI_MODEL to a specific accessible Flash-Lite ID to override the order. The hosted service refuses a more expensive model family. Check your API quota, pricing and permitted data handling before launch. Paid calls are possible.
 
 For a private rehearsal that submits the example and two questions automatically, run
 
@@ -22,7 +111,7 @@ bash scripts/commercial.sh --demo
 
 It opens Chromium, reloads during investigation, checks both acknowledgments and reloads after each reply. The browser stays open for further discussion. The sanitized receipt is saved to `runs/merit-<id>.json`. For manual local use, run `bash scripts/commercial.sh` and open http://127.0.0.1:8765/. Local mode binds only loopback, uses browser-scoped ownership and does not test Globus. Keep it off public networks. Local tests use synthetic responses. Production has no synthetic fallback.
 
-## Publish from a Docker workstation
+## Alternative build on a Docker workstation
 
 Use a Docker host authorized for the NERSC registry. The script builds for linux/amd64, runs the native fixture suite under the observed gateway UID/GID with container networking disabled, pushes only the separate image and records its immutable reference in runs/commercial-image.txt.
 
@@ -31,7 +120,7 @@ docker login registry.nersc.gov
 bash scripts/commercial_publish.sh
 ```
 
-## Install on the cluster
+## Alternative install with direct kubectl access outside Spin
 
 Run the next commands on a workstation with kubectl configured for the right Rancher cluster and access to the merit-gateway namespace. The existing gateway container has no kubectl. Review the selected cluster, ingress class, host TLS configuration, registry pull secret name, UID/GID permissions and default storage class. Existing ingress rules must permit another resource with a more specific path for the same host. The pilot needs HTTPS egress to merit-api.lbl.gov, api.openalex.org and generativelanguage.googleapis.com. The storage must support POSIX locking and SQLite.
 
@@ -45,16 +134,6 @@ python3 scripts/commercial_deploy.py --install
 
 The first Python command renders only. The second validates the new resources with server dry runs, prompts privately if the dedicated Secret is absent, creates a PVC, Deployment and Service, waits for readiness, and only then creates the new path. Use `--storage-class`, `--ingress-class`, `--pull-secret` and `--tls-secret` to specify names when discovery is insufficient. The installer uses create-only semantics. If a step fails, inspect the resources already created before resuming. Keep the PVC.
 
-### Rancher UI without kubectl
-
-From the checkout on the publishing workstation run
-
-```bash
-python3 scripts/commercial_deploy.py --offline
-```
-
-Supply the same optional class and secret name flags if required by the existing ingress or registry. The two output files are YAML streams using JSON syntax. Under the merit-gateway namespace, create a separate opaque Secret named merit-gemini-provider with one key named GEMINI_API_KEY. Enter the value only in the secret editor. Import runs/gemini-workload.yaml first. Confirm merit-gemini is ready and logs show a passed Flash-Lite probe. Then import runs/gemini-ingress.yaml. Leave the existing ingress unchanged. If the cluster rejects a second ingress for the same host, stop before changing the production route and consult the ingress owner.
-
 ## Verify the live route
 
 From any workstation without cookies, expect the login page, then HTTP 401 for config. The gateway homepage and review path must still reach their existing handlers.
@@ -67,7 +146,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' "$base/config"
 
 1. Open the pilot address in a browser. Sign in with the existing NERSC/Globus flow and return to the pilot tab. Each signed-in MERIT identity has separate records. No new passwords or identity headers are used. Authentication allows use of the pilot's Gemini budget by any signed-in MERIT user. It grants no GPU access.
 2. Use only public questions. Start the prefilled sodium-ion question with C1, reload during generation and confirm the same run. C1 has four blind reviews, each covering three peers, then one synthesis. C0 has synthesis only. C2, C3 and C4 have 9, 13 and 22 stages respectively. All five website protocols include synthesis. The research ablations are separate.
-3. Verify each generator completed, check quotes against the abstracts, and review the stated gaps. NEEDS_EVIDENCE may permit discussing the retained sources. Empty evidence cannot support a cited answer. Never override a scientific pause.
+3. Verify each generator completed, check quotes against the abstracts, and review the stated gaps. NEEDS_EVIDENCE may permit discussing the retained sources. Empty evidence cannot support a cited answer. Use **Refine in a new investigation** to copy the brief, query, focus and protocol. Narrow the question or change the search, then submit to run a fresh review. The earlier record remains unchanged. Never override a scientific pause.
 4. Ask "Which two hypotheses disagree most about the expected measurement? Cite the underlying papers and identify one unresolved assumption." Reload and ask "For that disagreement, what control would resolve the assumption? Cite the evidence." Check the answers, inline references and excerpts. Confirm two turns in the same thread, no extra run and the same revision. Use Save receipt. A second user's session must not list or access the first user's runs.
 5. A live pass requires backend live, a Flash-Lite model, four validated zero exits with matching observed evidence hashes, completed Community stages, a revision ID and two answered turns with source IDs. Review scientific correctness separately. Do not share cookies, raw runner logs or private transcripts.
 
@@ -78,4 +157,4 @@ curl -sS -o /dev/null -w '%{http_code}\n' "$base/config"
 * This portable experiment pulls up to 40 OpenAlex results, reconstructs abstracts, deduplicates and uses local BM25 with doubled titles to select six. Optional OPENALEX_API_KEY applies to OpenAlex. This differs from the deployed MESH/Qwen stack. Gemini screens sources, with exact passage checks and the existing Community validators. Source identity and quotation matches cannot verify entailment, novelty or experimental validity.
 * The existing Direct, CoSci, Robin and Sakana commands run concurrently through per-runner loopback endpoints. CoSci uses its pinned patched source with five migrations and a single initial generation, reflection and native overview. Its tool set is restricted to recording functions. The blind proposal comes from its reviewed hypothesis table. Robin uses five candidates and ten pair comparisons. Sakana uses three roots and three expansions. No full-scale benchmark equivalence is claimed.
 * The provider uses Google's OpenAI-compatible endpoint. It drops seeds, uses default provider reasoning, records reported token counts, and bounds concurrency at three. A run including dialogue has a 100-attempt ceiling, a 650,000-token reservation budget and a 20-minute investigation deadline. Missing usage retains the reservation. The UTF-8 input estimate is conservative. These controls are per run, not a dollar cap. Configure provider project quotas separately. Startup probes count separately and may incur charges after restarts.
-* To disable the pilot, remove only its dedicated ingress and scale only the merit-gemini Deployment to zero. Retain its PVC for recovery. No changes to the production gateway or Glimmer are required.
+* To disable the pilot on Spin, remove only the `/api/workspace/v1/gemini` path under `merit-api.lbl.gov` from the shared Ingress and scale only the merit-gemini Deployment to zero. Never delete the shared Ingress. Retain its PVC for recovery. No changes to the production gateway or Glimmer are required.

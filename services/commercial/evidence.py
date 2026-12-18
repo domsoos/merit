@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 from merit.community.protocols.community_validation import evidence_links, items, text
 
-from .provider import Failure
+from .provider import Failure, ReviewIssue
 
 QUESTION = "Which mechanisms explain voltage hysteresis in layered sodium-ion oxide cathodes, and what experiment would distinguish transition-metal migration from oxygen redox?"
 SEARCH = "sodium layered oxide voltage hysteresis oxygen redox"
@@ -121,13 +121,41 @@ def retrieve(question, search):
     }
 
 
-def review(gemini, question, corpus):
+def passages(abstract, paper_id):
+    """Partition without rewriting words, punctuation or mathematical symbols."""
+    source = " ".join(abstract.split())
+    parts = []
+    for sentence in re.split(r"(?<=[.!?])\s+", source):
+        if parts and (len(parts[-1]) < 20 or len(sentence) < 20):
+            parts[-1] += " " + sentence
+        else:
+            parts.append(sentence)
+    return {f"{paper_id}S{i}": part for i, part in enumerate(parts, 1)}
+
+
+ALGORITHM_REVIEW = """
+        Assess the feasibility of proposing a testable algorithm hypothesis.
+        Treat the brief's success criteria as targets for future evaluation.
+        Identify a concrete published method, constraint or baseline in the selected
+        passages and ask whether it grounds a falsifiable comparison on at least
+        one central research question. If so, use ADEQUATE and record unresolved
+        subquestions, untested guarantees and missing benchmarks in gaps.
+        A proposed combination need not have already been demonstrated.
+        Use NEEDS_EVIDENCE when no such comparison is grounded. Name the specific
+        missing method or measurement needed to design one. Background or keyword
+        overlap alone is insufficient. Distinguish missing coverage in these
+        abstracts from absence in the literature. Never infer novelty from silence."""
+
+
+def review(gemini, question, corpus, *, algorithms=False):
     pack = dict(
         corpus,
         claim=question,
         papers=[],
         gaps=["Abstracts only. No full-text or independent novelty audit."],
     )
+    if algorithms:
+        pack["review_policy"] = "algorithm-hypothesis-v1"
     if not corpus["papers"]:
         pack.update(
             verdict="NEEDS_EVIDENCE",
@@ -135,36 +163,66 @@ def review(gemini, question, corpus):
         )
         return pack
 
+    papers = {f"P{i}": p for i, p in enumerate(corpus["papers"], 1)}
+    catalog = {
+        key: {"title": p["title"], "passages": passages(p["abstract"], key)}
+        for key, p in papers.items()
+    }
+
     def check(value):
-        rows = value["reviews"]
-        items(rows, "REVIEWS")
-        if len(rows) != len(corpus["papers"]) or {x["work_id"] for x in rows} != {
-            p["work_id"] for p in corpus["papers"]
-        }:
-            raise ValueError()
-        items(value["gaps"], "GAPS")
-        for gap in value["gaps"]:
-            text(gap, "GAP")
-        if value["verdict"] not in ("ADEQUATE", "NEEDS_EVIDENCE"):
-            raise ValueError()
+        rows = value.get("reviews")
+        if (
+            not isinstance(rows, list)
+            or len(rows) != len(papers)
+            or not all(
+                isinstance(row, dict) and isinstance(row.get("paper_id"), str)
+                for row in rows
+            )
+            or {row["paper_id"] for row in rows} != set(papers)
+        ):
+            raise ReviewIssue("REVIEW_EACH_PAPER_ONCE")
+        if value.get("verdict") not in ("ADEQUATE", "NEEDS_EVIDENCE"):
+            raise ReviewIssue("INVALID_VERDICT")
+        try:
+            items(value.get("gaps"), "GAPS")
+            for gap in value["gaps"]:
+                text(gap, "GAP")
+        except ValueError:
+            raise ReviewIssue("GAPS_MUST_BE_AN_ARRAY_OF_STRINGS") from None
         accepted = []
         for row in rows:
-            if type(row["work_id"]) is not int:
-                raise ValueError()
-            paper = next(p for p in corpus["papers"] if p["work_id"] == row["work_id"])
-            if row["role"] == "Exclude":
+            key = row["paper_id"]
+            paper = papers[key]
+            if row.get("role") == "Exclude":
                 continue
+            if row.get("role") not in ("Significant", "Inferential", "Background"):
+                raise ReviewIssue("INVALID_ROLE", key)
+            if row.get("stance") not in ("supports", "contradicts", "neutral"):
+                raise ReviewIssue("INVALID_STANCE", key)
             if (
-                row["role"] not in ("Significant", "Inferential", "Background")
-                or row["stance"] not in ("supports", "contradicts", "neutral")
-                or type(row["confidence"]) not in (int, float)
+                type(row.get("confidence")) not in (int, float)
                 or not 0 <= row["confidence"] <= 1
             ):
-                raise ValueError()
-            excerpt = " ".join(row["excerpt"].split())
-            if len(excerpt) < 20 or excerpt not in " ".join(paper["abstract"].split()):
-                raise ValueError()
-            text(row["statement"], "STATEMENT")
+                raise ReviewIssue("CONFIDENCE_MUST_BE_NUMBER_0_TO_1", key)
+            try:
+                text(row.get("statement"), "STATEMENT")
+            except ValueError:
+                raise ReviewIssue("MISSING_STATEMENT", key) from None
+            # IDs only resolve inside this paper. Neither the citation nor the
+            # quoted passage is generated by the model.
+            selected = row.get("passage_id")
+            choices = catalog[key]["passages"]
+            if not isinstance(selected, str) or selected not in choices:
+                raise ReviewIssue("SELECT_LISTED_PASSAGE", key)
+            excerpt = choices[selected]
+            if (
+                len(excerpt) < 20
+                or excerpt not in " ".join(paper["abstract"].split())
+                or ("excerpt" in row and row["excerpt"] != excerpt)
+            ):
+                raise ReviewIssue("EXCERPT_MISMATCH", key)
+            if "work_id" in row and row["work_id"] != paper["work_id"]:
+                raise ReviewIssue("SOURCE_MISMATCH", key)
             e = {k: row[k] for k in ("role", "stance", "statement", "confidence")}
             accepted.append(
                 dict(
@@ -182,19 +240,29 @@ def review(gemini, question, corpus):
             verdict = "NEEDS_EVIDENCE"
             gaps.append("No qualifying mechanistic passage.")
         if verdict == "NEEDS_EVIDENCE" and len(gaps) == 1:
-            raise ValueError()
+            raise ReviewIssue("DESCRIBE_MISSING_EVIDENCE_IN_GAPS")
         return dict(pack, papers=accepted, verdict=verdict, gaps=gaps)
 
     return gemini.structured(
         "evidence",
-        """Review each abstract once for mechanistic relevance, independently of any desired outcome.
-        Return {reviews:[{work_id:integer,role:Significant|Inferential|Background|Exclude,
-        stance:supports|contradicts|neutral,confidence:number from 0 to 1,statement:string,excerpt:string}],
-        gaps:[specific missing evidence],verdict:ADEQUATE|NEEDS_EVIDENCE}.
-        Quote one exact continuous passage of 20+ characters per retained paper. Keep contradictions.
-        Use NEEDS_EVIDENCE if the corpus cannot ground testable hypotheses about the question.
-        Adequate grounding does not imply experimental proof.""",
-        {"question": question, "papers": corpus["papers"]},
+        """Review each abstract once for relevance to mechanisms or methods. Keep contradictions.
+        The papers object maps each paper_id to its title and exact passages.
+        Return one JSON object with reviews (array), gaps (array of strings) and verdict.
+        For each paper include one review with paper_id, role (Significant, Inferential,
+        Background or Exclude), stance (supports, contradicts or neutral), confidence
+        (number 0 to 1), statement (specific claim) and passage_id (the best supporting
+        passage key from that paper, e.g. P2S1 for paper P2).
+        Example shape for one paper:
+        {"reviews":[{"paper_id":"P1","role":"Inferential","stance":"neutral","confidence":0.6,
+        "statement":"Specific claim from the selected passage","passage_id":"P1S1"}],
+        "gaps":["Specific unresolved question"],"verdict":"ADEQUATE"}.
+        Return all paper IDs exactly once, using your own assessments. Never copy or invent
+        quotations or work IDs. Excluded papers only need paper_id and role.
+        Use ADEQUATE if the papers ground testable hypotheses, not necessarily a proof.
+        Otherwise use NEEDS_EVIDENCE and list the missing evidence in gaps.
+        Limit gap claims to the supplied abstracts."""
+        + (ALGORITHM_REVIEW if algorithms else ""),
+        {"question": question, "papers": catalog},
         check,
     )
 
@@ -212,6 +280,7 @@ def answer(gemini, pack, science, history, turn):
             raise ValueError()
         return {"answer": v["answer"], "evidence_links": v["evidence_links"]}
 
+    paused = pack.get("verdict") == "NEEDS_EVIDENCE"
     return gemini.structured(
         "dialogue",
         """You are the MERIT scientific coordinator. Answer the last follow-up using the thread,
@@ -220,7 +289,22 @@ def answer(gemini, pack, science, history, turn):
         using its real numeric work_id. Return {answer:string,evidence_links:[{work_id:integer,
         statement:string,excerpt:exact continuous abstract quote of at least 20 characters,
         relationship:supports|analogy|background|contradicts|constrains}]}. Use background for Background
-        and contradicts for contradictory sources. Include at least one citation.""",
+        and contradicts for contradictory sources. Include at least one citation.
+        Distinguish reported results from proposed tests. Cite the passage that directly
+        supports each result. For a numerical comparison give the reported metric,
+        comparator and evaluation scope together, or omit the number. Do not infer a
+        causal effect of one design choice from a comparison of different systems.
+        If the requested comparison was not performed in the supplied evidence, say
+        so and describe a matched control as a proposal. A single-pass pipeline alone
+        does not establish joint optimization. A correctness proof does not establish
+        a performance advantage. Recheck prior turns against the abstracts."""
+        + (
+            " Evidence review paused before generation. No proposals or synthesis exist."
+            " Discuss what the sources cover, limits, and possible narrower questions."
+            " Treat gaps as limits of the reviewed sample. Never assert global absence."
+            if paused
+            else ""
+        ),
         {
             "pack": pack,
             "proposals": science.get("hypotheses"),

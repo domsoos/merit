@@ -1,0 +1,21 @@
+# Build on Perlmutter with scripts/commercial_nersc.sh.
+FROM registry.nersc.gov/docker.io/library/python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN python -m pip install --no-cache-dir --timeout 300 --retries 8 uv==0.13.17
+ENV PYTHONPATH=/app/src:/app PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 LITELLM_LOCAL_MODEL_COST_MAP=True UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never UV_SYSTEM_CERTS=true
+WORKDIR /app
+COPY src/merit /app/src/merit
+COPY third_party/cosci /app/third_party/cosci
+COPY scripts/runners /app/scripts/runners
+COPY scripts/commercial.sh /app/scripts/commercial.sh
+COPY services/gateway/live/live_store.py /app/services/gateway/live/live_store.py
+COPY services/commercial /app/services/commercial
+COPY tests/commercial /app/tests/commercial
+ARG MERIT_BUILD_COMMIT
+ENV MERIT_BUILD_COMMIT=${MERIT_BUILD_COMMIT}
+RUN test -n "$MERIT_BUILD_COMMIT" && bash scripts/commercial.sh --test && chmod -R a+rX /app && mkdir /data && chown 10001:10001 /data
+# Test as a portable non-root user. Spin sets the actual UID and mounts its own PVC.
+USER 10001:10001
+RUN /app/.venv/commercial/env/bin/python -m pytest -p no:cacheprovider -q tests/commercial
+EXPOSE 8765
+ENTRYPOINT ["/app/.venv/commercial/env/bin/python","-m","services.commercial","--gateway"]

@@ -3,6 +3,7 @@
 import argparse
 import getpass
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -13,11 +14,12 @@ HOST = "merit-api.lbl.gov"
 PATH = "/api/workspace/v1/gemini"
 LABEL = {"app.kubernetes.io/name": NAME}
 SECRET = NAME + "-provider"
+KUBECTL = ["kubectl"]
 
 
 def kubectl(*args, value=None):
     return subprocess.run(
-        ["kubectl", "-n", NS, *args],
+        [*KUBECTL, "-n", NS, *args],
         input=json.dumps(value) if value else None,
         text=True,
         stdout=subprocess.PIPE,
@@ -61,8 +63,6 @@ def resources(image, ingress_class, tls, pulls, storage_class):
         "imagePullSecrets": pulls,
         "securityContext": {
             "runAsNonRoot": True,
-            "runAsUser": 115007,
-            "runAsGroup": 112800,
             "fsGroup": 112800,
             "seccompProfile": {"type": "RuntimeDefault"},
         },
@@ -72,6 +72,10 @@ def resources(image, ingress_class, tls, pulls, storage_class):
                 "image": image,
                 "ports": [{"containerPort": 8765}],
                 "securityContext": {
+                    # Keep the UID/GID pair off the Spin pod sandbox. Only the
+                    # shared volume group belongs in the pod security context.
+                    "runAsUser": 115007,
+                    "runAsGroup": 112800,
                     "allowPrivilegeEscalation": False,
                     "capabilities": {"drop": ["ALL"]},
                 },
@@ -166,9 +170,19 @@ def discover():
     return cls, tls, gateway["spec"]["template"]["spec"].get("imagePullSecrets", [])
 
 
+def spin_route(script, *, dry_run):
+    subprocess.run(
+        ["sh", str(script)], check=True,
+        env={**os.environ, "MERIT_RANCHER_CLI": "1", "MERIT_ROUTE_DRY_RUN": str(int(dry_run))},
+    )
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--image")
+    p.add_argument(
+        "--rancher", action="store_true", help="Use rancher kubectl on NERSC Spin"
+    )
     p.add_argument("--storage-class")
     p.add_argument("--ingress-class")
     p.add_argument("--tls-secret")
@@ -182,12 +196,16 @@ def main():
         help="Create the new resources in the active kubectl context",
     )
     args = p.parse_args()
+    if args.rancher:
+        KUBECTL[:] = ["rancher", "kubectl"]
     if args.offline and args.install:
         p.error("Use a single deployment mode")
     root = Path(__file__).resolve().parents[1] / "runs"
     root.mkdir(exist_ok=True)
     image = args.image or (root / "commercial-image.txt").read_text().strip()
     cls, tls, pulls = (None, None, []) if args.offline else discover()
+    if args.rancher and not pulls:
+        pulls = [{"name": "registry-nersc"}]
     resources_list = resources(
         image,
         args.ingress_class or cls,
@@ -195,16 +213,23 @@ def main():
         [{"name": args.pull_secret}] if args.pull_secret else pulls,
         args.storage_class,
     )
-    for name, items in [
-        ("workload", resources_list[:-1]),
-        ("ingress", resources_list[-1:]),
-    ]:
+    files = [("workload", resources_list[:-1])]
+    if args.rancher:
+        # Spin already owns the public hostname. A separate, public-only
+        # ingress is rejected by the cluster's ING-002 admission policy.
+        route = Path(__file__).with_name("commercial_route.sh")
+        print("After readiness, paste this file in the Rancher cluster shell:", route)
+    else:
+        files.append(("ingress", resources_list[-1:]))
+    for name, items in files:
         dest = root / f"gemini-{name}.yaml"
         dest.write_text("\n---\n".join(json.dumps(r, indent=2) for r in items) + "\n")
         print(dest)
     if not args.install:
         return
-    for r in resources_list:
+    if args.rancher:
+        spin_route(route, dry_run=True)
+    for r in (resources_list[:-1] if args.rancher else resources_list):
         print(kubectl("create", "--dry-run=server", "-f", "-", value=r))
     if not kubectl("get", "secret", SECRET, "--ignore-not-found", "-o", "name"):
         key = getpass.getpass("Gemini API key (hidden): ").strip()
@@ -221,7 +246,10 @@ def main():
     for r in resources_list[:-1]:
         print(kubectl("create", "-f", "-", value=r))
     print(kubectl("rollout", "status", "deployment/" + NAME, "--timeout=8m"))
-    print(kubectl("create", "-f", "-", value=resources_list[-1]))
+    if args.rancher:
+        spin_route(route, dry_run=False)
+    else:
+        print(kubectl("create", "-f", "-", value=resources_list[-1]))
     print("Verify https://" + HOST + PATH + "/")
 
 

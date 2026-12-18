@@ -115,9 +115,9 @@ def transport(path, body, timeout):
                 "verdict": "ADEQUATE",
                 "reviews": [
                     {
-                        "work_id": 123,
+                        "paper_id": "P1",
                         "statement": HYP,
-                        "excerpt": QUOTE,
+                        "passage_id": "P1S1",
                         "role": "Inferential",
                         "stance": "supports",
                         "confidence": 0.8,

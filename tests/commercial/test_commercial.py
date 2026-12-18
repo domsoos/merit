@@ -23,7 +23,15 @@ def wait(c, url, condition):
     pytest.fail("No response within one minute")
 
 
-def test_native_community_and_restart(tmp_path, monkeypatch):
+LONG_BRIEF = (
+    "# Long research brief\n"
+    + ("Test the hypothesis for κ ≤ (1+ε) with a matched control.\n" * 110)
+    + "Verify the last requested comparison."
+)
+
+
+@pytest.mark.parametrize("question", [QUESTION, LONG_BRIEF], ids=["short", "long"])
+def test_native_community_and_restart(tmp_path, monkeypatch, question):
     monkeypatch.setattr(evidence, "retrieve", lambda *_: CORPUS)
 
     def server():
@@ -33,14 +41,31 @@ def test_native_community_and_restart(tmp_path, monkeypatch):
 
     with TestClient(server(), headers=HEADERS) as c:
         c.get("/")
-        data = {"question": QUESTION, "request_id": uuid.uuid4().hex, "protocol": "C1"}
+        data = {"question": question, "request_id": uuid.uuid4().hex, "protocol": "C1"}
+        if question == LONG_BRIEF:
+            data["focus"] = "algorithms"
         rid = c.post("/runs", json=data).json()["run_id"]
         assert rid == c.post("/runs", json=data).json()["run_id"]
         assert c.post("/runs", json=dict(data, protocol="C2")).status_code == 409
         url = "/runs/" + rid
         status = wait(c, url, lambda r: r["science"]["state"] == "COMPLETED")
+        assert status["question"] == question
+        assert (
+            json.loads((tmp_path / rid / "request.json").read_text())["goal"]
+            == question
+        )
         receipt = status["receipt"]
         assert receipt["scientific_revision_id"]
+        assert receipt["focus"] == data.get("focus", "materials")
+        req = json.loads(
+            (
+                tmp_path / rid / "community/05-synthesis-coordinator/request.json"
+            ).read_text()
+        )
+        policy = json.loads(req["user_prompt"])["context"]["novelty_policy"]
+        assert receipt["novelty_policy_sha256"] == app.fingerprint(policy)
+        assert ("new materials" in req["system_prompt"]) == (question == QUESTION)
+        assert ("proof obligations" in req["system_prompt"]) == (question == LONG_BRIEF)
         assert (
             len(receipt["stages"]) == 5
             and len(status["science"]["stages"][0]["output"]["reviews"]) == 3
@@ -79,6 +104,7 @@ def test_native_community_and_restart(tmp_path, monkeypatch):
             == 202
         )
         done = wait(c, url, lambda r: r["turns"][-1]["state"] == "ANSWERED")
+        assert done["question"] == question
         assert len(done["turns"]) == 2 and done["turns"][1]["answer"].startswith(
             "Turn 2."
         )
@@ -117,7 +143,12 @@ def test_bad_quotation(tmp_path):
     def bad(*args):
         obj = transport(*args)
         m = obj["choices"][0]["message"]
-        m["content"] = m["content"].replace("Synthetic particles", "Forged text")
+        v = json.loads(m["content"])
+        if "reviews" in v:
+            v["reviews"][0]["excerpt"] = "Forged text"
+        else:
+            v["evidence_links"][0]["excerpt"] = "Forged text"
+        m["content"] = json.dumps(v)
         return obj
 
     g = provider.Gemini(tmp_path, MODEL, INFO, backend="test_fixture", transport=bad)
@@ -204,3 +235,140 @@ def test_gateway_login_and_session_ownership(tmp_path, monkeypatch):
         c.cookies.clear()
         assert c.get(url).status_code == 401
         assert c.get("/healthz").status_code == 200
+
+
+def test_brief_limits():
+    from pydantic import ValidationError
+
+    base = {"request_id": uuid.uuid4().hex, "protocol": "C1"}
+    assert app.Start(question="a" * 12000, **base).question == "a" * 12000
+    with pytest.raises(ValidationError):
+        app.Start(question="a" * 12001, **base)
+    with pytest.raises(ValidationError):
+        app.Turn(text="a" * 2001, request_id=base["request_id"])
+
+
+def test_passage_selection_and_targeted_repair(tmp_path):
+    source = copy.deepcopy(CORPUS)
+    a = source["papers"][0]
+    a["work_id"] = 1000000001
+    b = dict(
+        a,
+        work_id=1000000002,
+        abstract="First statement with exact Unicode ∑. A second test with κ and ε.",
+    )
+    source["papers"].append(b)
+    attempts = []
+
+    def respond(path, body, timeout):
+        attempts.append(copy.deepcopy(body))
+        result = transport(path, body, timeout)
+        m = result["choices"][0]["message"]
+        data = json.loads(m["content"])
+        first = data["reviews"][0]
+        data["reviews"].insert(
+            0,
+            dict(
+                first,
+                paper_id="P2",
+                passage_id="P1S1" if len(attempts) == 1 else "P2S2",
+            ),
+        )
+        m["content"] = json.dumps(data)
+        return result
+
+    g = provider.Gemini(
+        tmp_path, MODEL, INFO, backend="test_fixture", transport=respond
+    )
+    pack = evidence.review(g, QUESTION, source)
+    assert len(attempts) == 2
+    assert "SELECT_LISTED_PASSAGE_P2" in attempts[1]["messages"][-1]["content"]
+    assert pack["verdict"] == "ADEQUATE"
+    assert pack["papers"][0]["work_id"] == 1000000002
+    assert pack["papers"][0]["evidence"]["excerpt"] == "A second test with κ and ε."
+    assert pack["papers"][1]["work_id"] == 1000000001
+    assert pack["papers"][1]["evidence"]["excerpt"] == a["abstract"]
+
+
+@pytest.mark.parametrize(
+    "defect,reason",
+    [
+        ("duplicate", "REVIEW_EACH_PAPER_ONCE"),
+        ("confidence", "CONFIDENCE_MUST_BE_NUMBER_0_TO_1_P1"),
+        ("passage_id", "SELECT_LISTED_PASSAGE_P1"),
+        ("work_id", "SOURCE_MISMATCH_P1"),
+    ],
+)
+def test_invalid_review_never_reaches_generation(tmp_path, defect, reason):
+    def respond(*args):
+        result = transport(*args)
+        m = result["choices"][0]["message"]
+        data = json.loads(m["content"])
+        if defect == "duplicate":
+            data["reviews"] *= 2
+        else:
+            data["reviews"][0][defect] = "arbitrary untrusted text"
+        m["content"] = json.dumps(data)
+        return result
+
+    g = provider.Gemini(
+        tmp_path, MODEL, INFO, backend="test_fixture", transport=respond
+    )
+    with pytest.raises(provider.Failure, match=reason) as error:
+        evidence.review(g, QUESTION, CORPUS)
+    assert "untrusted" not in str(error.value)
+    assert g.usage()["attempts"] == 3
+
+
+def test_background_only_review_pauses(tmp_path):
+    def respond(*args):
+        result = transport(*args)
+        m = result["choices"][0]["message"]
+        m["content"] = m["content"].replace("Inferential", "Background")
+        return result
+
+    g = provider.Gemini(
+        tmp_path, MODEL, INFO, backend="test_fixture", transport=respond
+    )
+    assert evidence.review(g, QUESTION, CORPUS)["verdict"] == "NEEDS_EVIDENCE"
+
+
+def test_algorithm_pause_preserves_sources_and_dialogue(tmp_path, monkeypatch):
+    monkeypatch.setattr(evidence, "retrieve", lambda *_: CORPUS)
+    prompts = []
+
+    def paused(path, payload, timeout):
+        prompt = payload["messages"][0]["content"]
+        prompts.append(prompt)
+        response = transport(path, payload, timeout)
+        if "Review each abstract" in prompt:
+            message = response["choices"][0]["message"]
+            review = json.loads(message["content"])
+            review.update(verdict="NEEDS_EVIDENCE", gaps=["Missing comparator."])
+            message["content"] = json.dumps(review)
+        return response
+
+    with TestClient(
+        app.create(tmp_path, MODEL, INFO, backend="test_fixture", transport=paused),
+        headers=HEADERS,
+    ) as c:
+        c.get("/")
+        data = {
+            "question": LONG_BRIEF,
+            "focus": "algorithms",
+            "protocol": "C1",
+            "search": "compiler benchmarks",
+            "request_id": uuid.uuid4().hex,
+        }
+        url = "/runs/" + c.post("/runs", json=data).json()["run_id"]
+        result = wait(c, url, lambda r: r["science"]["state"] == "NEEDS_EVIDENCE")
+        assert result["can_chat"] and result["search"] == data["search"]
+        assert result["receipt"]["review_policy"] == "algorithm-hypothesis-v1"
+        assert not result["receipt"]["native"] and len(prompts) == 1
+        assert "falsifiable comparison" in prompts[0]
+        turn = {"text": "What could we compare?", "request_id": uuid.uuid4().hex}
+        assert c.post(url + "/turns", json=turn).status_code == 202
+        done = wait(c, url, lambda r: r["turns"][0]["state"] == "ANSWERED")
+        assert "paused before generation" in prompts[-1]
+        assert "comparator and evaluation scope" in prompts[-1]
+        assert done["science"] == result["science"]

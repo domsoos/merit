@@ -8,13 +8,14 @@ from pathlib import Path
 import time
 from .contracts import ALIASES, NOVELTY_POLICY, PROTOCOL_VERSION, fingerprint, stages
 from .community_journal import IntegrityFailure, atomic, load, publish
-from .community_prompts import incoming, prompt
+from .community_prompts import ALGORITHM_POLICY, incoming, prompt
 from .community_validation import ModelOutputIssue, validate
 
 
 def run_community(*, level, goal, initial, evidence_pack, invoke, output, model, model_revision,
                   backend, deadline, seed=10000, feedback=(), progress=lambda **value: None,
-                  token_count=None, context_limit=None, stopped=lambda: False, repair_limit=3):
+                  token_count=None, context_limit=None, stopped=lambda: False, repair_limit=3,
+                  algorithms=False):
     root = Path(output)
     if root.is_symlink():
         raise IntegrityFailure('INVALID_COMMUNITY_DIRECTORY')
@@ -28,13 +29,14 @@ def run_community(*, level, goal, initial, evidence_pack, invoke, output, model,
         return _run(root=root, level=level, goal=goal, initial=initial, evidence_pack=evidence_pack,
                     invoke=invoke, model=model, model_revision=model_revision, backend=backend,
                     deadline=deadline, seed=seed, feedback=copy.deepcopy(feedback), progress=progress,
-                    token_count=token_count, context_limit=context_limit, stopped=stopped, repair_limit=repair_limit)
+                    token_count=token_count, context_limit=context_limit, stopped=stopped, repair_limit=repair_limit,
+                    algorithms=algorithms)
     finally:
         os.close(fd)
 
 
 def _run(*, root, level, goal, initial, evidence_pack, invoke, model, model_revision, backend,
-         deadline, seed, feedback, progress, token_count, context_limit, stopped, repair_limit):
+         deadline, seed, feedback, progress, token_count, context_limit, stopped, repair_limit, algorithms):
     if (set(initial) != set(ALIASES) or any(not isinstance(v, dict) or not v for v in initial.values())
             or not isinstance(goal, str) or not goal.strip()):
         raise IntegrityFailure('FOUR_FROZEN_NATIVE_PROPOSALS_REQUIRED')
@@ -56,7 +58,7 @@ def _run(*, root, level, goal, initial, evidence_pack, invoke, model, model_revi
     identity = {'protocol': PROTOCOL_VERSION, 'level': level, 'goal': goal, 'model': model,
                 'model_revision': model_revision, 'backend': backend, 'seed': seed,
                 'initial_sha256': fingerprint(initial), 'evidence_sha256': fingerprint(evidence_pack),
-                'feedback_sha256': fingerprint(feedback), 'novelty_policy_sha256': fingerprint(NOVELTY_POLICY)}
+                'feedback_sha256': fingerprint(feedback), 'novelty_policy_sha256': fingerprint(ALGORITHM_POLICY if algorithms else NOVELTY_POLICY)}
     header = root / 'identity.json'
     if header.exists():
         if load(header) != identity:
@@ -81,7 +83,7 @@ def _run(*, root, level, goal, initial, evidence_pack, invoke, model, model_revi
             round_history, round_latest = copy.deepcopy(history), copy.deepcopy(latest)
         progress(phase=kind, actor=actor, completed_stages=len(history), total_stages=len(schedule))
         system, user = prompt(kind, actor, goal, initial, round_latest, round_history,
-                              identity['evidence_sha256'], papers, feedback)
+                              identity['evidence_sha256'], papers, feedback, algorithms=algorithms)
         expected = [x['review_id'] for x in incoming(round_history, actor)] if kind == 'rebuttal' else ()
         folder = root / ('%02d-%s-%s' % (index, kind, actor)); folder.mkdir(mode=0o700, exist_ok=True)
         stage_seed = int.from_bytes(hashlib.sha256(('%d|%s|%s' % (seed, kind, actor)).encode()).digest()[:4], 'big')

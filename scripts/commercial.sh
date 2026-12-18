@@ -5,13 +5,28 @@ cd "$(dirname "$0")/.."
 root="$(pwd -P)"
 base="$root/.venv/commercial"
 export PYTHONPATH="$root/src:$root" LITELLM_LOCAL_MODEL_COST_MAP=True
+export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-300}" UV_HTTP_RETRIES="${UV_HTTP_RETRIES:-8}"
+# On managed Macs include the trust roots configured in Keychain.
+if [[ $(uname -s) == Darwin ]]; then export UV_SYSTEM_CERTS="${UV_SYSTEM_CERTS:-true}"; fi
 if ! command -v uv >/dev/null; then
-    echo 'Install uv first. On macOS with Homebrew run brew install uv.' >&2
-    exit 1
+    bootstrap="$root/.venv/uv-bootstrap"
+    if [[ ! -x "$bootstrap/bin/uv" ]]; then
+        (
+        unset GEMINI_API_KEY GOOGLE_API_KEY OPENALEX_API_KEY
+        echo "Installing uv in .venv/uv-bootstrap (only needed once)."
+        if [[ ! -x "$bootstrap/bin/python" ]]; then python3 -m venv "$bootstrap"; fi
+        export PIP_TIMEOUT=300 PIP_RETRIES=8 PIP_DISABLE_PIP_VERSION_CHECK=1
+        # Apple's bundled pip 21 cannot resume interrupted wheel downloads.
+        "$bootstrap/bin/python" -m pip install 'pip==25.3'
+        "$bootstrap/bin/python" -m pip install --resume-retries 10 'uv==0.13.17'
+        )
+    fi
+    export PATH="$bootstrap/bin:$PATH"
 fi
 if [[ ! -e "$base/.ready" ]]; then
     (
     unset GEMINI_API_KEY GOOGLE_API_KEY OPENALEX_API_KEY
+    echo "Setting up MERIT with Python 3.12 and the four native runners."
     mkdir -p "$base"
     if [[ ! -x "$base/env/bin/python" ]]; then uv venv --python 3.12 "$base/env"; fi
     src="$base/cosci"
@@ -34,6 +49,10 @@ assert (db.SCHEMA_PATH.parents[2]/"config/prompts/parse_goal.md").is_file()
 PY
     touch "$base/.ready"
     )
+fi
+if [[ "${1:-}" == "--test-all" ]]; then
+    mkdir -p runs
+    exec "$base/env/bin/python" -m pytest -q tests --junitxml=runs/results.xml
 fi
 if [[ "${1:-}" == "--test" ]]; then
     exec "$base/env/bin/python" -m pytest -q tests/commercial
