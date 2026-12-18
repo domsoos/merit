@@ -172,3 +172,28 @@ def retry_plan(model, protocol, calls, failed, budget):
         "request_limit": 150 if extend else budget["request_limit"],
         "prior_requests": len(calls),
     }
+
+
+def community_plan(model, calls, total, done, budget):
+    rate = rates(model)
+    if not rate:
+        return None
+    remaining = total - done
+    rows = [
+        r for r in calls if r["stage"] == "community" and output_tokens(r) is not None
+    ]
+    # Include truncations and repairs in the effective per-stage cost.
+    divisor = max(1, done)
+    inp = remaining * max(16000, sum(r["prompt_tokens"] for r in rows) // divisor)
+    out = remaining * max(6000, sum(output_tokens(r) for r in rows) // divisor)
+    used = budget["token_limit"] - budget["remaining_tokens"]
+    return {
+        "completed": done,
+        "total": total,
+        "remaining": remaining,
+        "input_tokens": inp,
+        "completion_tokens": out,
+        "estimated_usd": round((inp * rate["input"] + out * rate["output"]) / 1e6, 6),
+        "token_limit": max(budget["token_limit"], used + 2 * (inp + out) + 250000),
+        "request_limit": max(budget["request_limit"], len(calls) + remaining * 4 + 10),
+    }

@@ -79,6 +79,20 @@ function renderScience(s){
   if(s.error&&!s.evidence_sha256&&current.receipt.usage.attempts){
     add(body,"p","You can copy this investigation and select a different model.");
   }
+  if(current.community_quote){
+    const q=current.community_quote;
+    add(body,"h2","Community review paused · "+q.completed+" of "+q.total+" stages saved");
+    add(body,"p","All four proposals and the evidence are saved. Resume checks the saved stages and runs only the remaining "+q.remaining+".");
+    add(body,"h3","Estimated additional cost · "+dollars(q.estimated_usd)+" USD");
+    add(body,"p",q.input_tokens.toLocaleString()+" estimated input and "+q.completion_tokens.toLocaleString()+" predicted output tokens. Based on stage usage and planning allowances. Actual charges can vary.");
+    add(body,"p","Confirming allows up to "+q.token_limit.toLocaleString()+" cumulative tokens and "+q.request_limit+" requests including earlier work. This estimate is not a spending cap.");
+    const resume=add(body,"button","Confirm and resume community");
+    resume.onclick=async()=>{
+      resume.disabled=true;
+      try{await api(endpoint+"/resume-community",{confirmation:q.confirmation});await refresh();}
+      catch(e){error(e.message);resume.disabled=false;}
+    };
+  }
   if(current.can_retry_native){
     const names={direct:"Direct",cosci:"CoSci",robin:"Robin",sakana:"Sakana"};
     const pending=Object.keys(names).filter(k=>!s.native[k].validated);
@@ -121,7 +135,7 @@ function renderScience(s){
     }
     const refine=add(body,"button","Refine in a new investigation");
     refine.onclick=()=>location.assign("./?refine="+rid);
-  }else if(!s.error){
+  }else if(!s.error&&!current.community_quote){
     add(body,"h2","Investigation in progress");
     add(body,"p","You can reload this page. Progress is saved on this host.");
   }

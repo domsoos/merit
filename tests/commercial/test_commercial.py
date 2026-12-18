@@ -720,3 +720,60 @@ def test_neon_c4_legacy_recovery(tmp_path, monkeypatch):
         assert app.read(folder / "usage.json")[:51] == rows
         for k in ["direct", "robin"]:
             assert rec["native"][k] == failed["receipt"]["native"][k]
+
+
+def test_c4_resume_after_budget(tmp_path, monkeypatch):
+    model = "gemini-4-neon"
+    monkeypatch.setattr(evidence, "retrieve", lambda *_: CORPUS)
+    paid = []
+
+    def fake(path, body, timeout):
+        paid.append(body)
+        return dict(transport(path, body, timeout), model=model)
+
+    original = provider.Gemini.invoke
+
+    def limited(self, **kw):
+        if sum(row["stage"] == "community" for row in self.calls) == 17:
+            self.token_limit = 1
+        return original(self, **kw)
+
+    monkeypatch.setattr(provider.Gemini, "invoke", limited)
+
+    def server():
+        return app.create(tmp_path, model, INFO, transport=fake)
+
+    with TestClient(server(), headers=HEADERS) as c:
+        c.get("/")
+        data = {
+            "question": LONG_BRIEF,
+            "focus": "algorithms",
+            "protocol": "C4",
+            "request_id": uuid.uuid4().hex,
+        }
+        rid = c.post("/runs", json=confirmed(c, data)).json()["run_id"]
+        url = "/runs/" + rid
+        failed = wait(c, url, lambda r: r["science"]["state"] == "FAILED")
+        assert failed["science"]["error"] == "RUN_BUDGET_EXHAUSTED"
+        q = failed["community_quote"]
+        assert q["completed"] == 17 and q["remaining"] == 5
+        cookies = dict(c.cookies)
+        count = len(paid)
+    monkeypatch.setattr(provider.Gemini, "invoke", original)
+    with TestClient(server(), headers=HEADERS) as c:
+        c.get("/")
+        retry = url + "/resume-community"
+        body = {"confirmation": q["confirmation"]}
+        assert c.post(retry, json=body).status_code == 404
+        c.cookies.clear()
+        c.cookies.update(cookies)
+        assert c.post(retry, json={}).status_code == 409
+        assert len(paid) == count
+        assert c.post(retry, json=body).status_code == 202
+        assert c.post(retry, json=body).status_code == 409
+        done = wait(c, url, lambda r: r["science"]["state"] == "COMPLETED")
+        assert len(paid) == count + 5
+        assert done["receipt"]["native"] == failed["receipt"]["native"]
+        assert done["thread_id"] == failed["thread_id"]
+        assert len(done["receipt"]["stages"]) == 22
+        assert done["receipt"]["community_resumes"][0]["forecast"] == q

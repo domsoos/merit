@@ -24,6 +24,7 @@ from merit.community.protocols.contracts import (
     canonical,
     fingerprint,
 )
+from merit.community.protocols.contracts import stages as schedule
 from merit.research.execution import (
     execute_session_community,
     validate_restored_revision,
@@ -85,7 +86,7 @@ class Turn(BaseModel):
     text: TurnText
 
 
-def investigate(ex, g, previous=None, *, preflight=None):
+def investigate(ex, g, previous=None, *, preflight=None, resume=False):
     manifest = ex.read("manifest")
     context = manifest.get("round_context")
 
@@ -94,7 +95,7 @@ def investigate(ex, g, previous=None, *, preflight=None):
         ex.write("science", dict(science, **fields))
 
     try:
-        if previous is not None:
+        if resume or previous is not None:
             pack = ex.read("evidence")
             if fingerprint(pack) != ex.read("science")["evidence_sha256"]:
                 raise Failure("EVIDENCE_CHANGED")
@@ -136,8 +137,11 @@ def investigate(ex, g, previous=None, *, preflight=None):
             if pack["verdict"] != "ADEQUATE":
                 progress(state="NEEDS_EVIDENCE")
                 return
-        progress(state="GENERATING")
-        initial = native.generate(ex.folder, g, pack, progress, previous=previous)
+        if resume:
+            initial = ex.read("science")["hypotheses"]
+        else:
+            progress(state="GENERATING")
+            initial = native.generate(ex.folder, g, pack, progress, previous=previous)
         if fingerprint(ex.read("evidence")) != fingerprint(pack):
             raise Failure("EVIDENCE_CHANGED")
         progress(state="COMMUNITY", hypotheses=initial)
@@ -261,6 +265,7 @@ def receipt(manifest, science, turns, g):
         "verdict",
         "review_policy",
         "native_retries",
+        "community_resumes",
         "retrieved_at",
         "reranker",
         "candidates",
@@ -722,6 +727,86 @@ def create(
             ),
         )
 
+    def community_quote(m, s, g):
+        if not (
+            (s["state"] == "FAILED" and s.get("error") == "RUN_BUDGET_EXHAUSTED")
+            or s["state"] == "BUDGET_EXHAUSTED"
+        ):
+            return None
+        if (
+            not matches(m)
+            or m["protocol_version"] != PROTOCOL_VERSION
+            or not g.calls
+            or set(s.get("native", {})) != set(native.RUNNERS)
+            or not all(r["validated"] for r in s["native"].values())
+            or not s.get("hypotheses")
+        ):
+            return None
+        root_dir = g.folder / "community"
+        steps = schedule(m["protocol"])
+        try:
+            header = read(root_dir / "identity.json")
+            if (
+                header["initial_sha256"] != fingerprint(s["hypotheses"])
+                or header["evidence_sha256"] != s["evidence_sha256"]
+            ):
+                return None
+            saved = []
+            for i, step in enumerate(steps, 1):
+                path = (
+                    root_dir
+                    / f"{i:02d}-{step['kind']}-{step['actor']}"
+                    / "validated.json"
+                )
+                if path.exists():
+                    row = read(path)
+                    if (
+                        i != len(saved) + 1
+                        or fingerprint(row["output"]) != row["output_sha256"]
+                    ):
+                        return None
+                    saved.append(fingerprint(row))
+            if len(saved) < s.get("progress", {}).get("completed_stages", 0):
+                return None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        plan = pricing.community_plan(
+            g.model, g.calls, len(steps), len(saved), g.budget()
+        )
+        if plan is None:
+            return None
+        return dict(
+            plan,
+            confirmation=fingerprint(
+                [m["run_id"], s.get("community_resumes"), header, saved, plan, g.calls]
+            ),
+        )
+
+    @router.post("/runs/{rid}/resume-community", status_code=202)
+    def resume_community(rid: Identifier, request: Request, data: Retry):
+        with lock(root):
+            ex = owned(request, rid)
+            m, s = ex.read("manifest"), ex.read("science")
+            g = client(ex)
+            plan = community_quote(m, s, g)
+            if not plan or data.confirmation != plan["confirmation"]:
+                raise HTTPException(
+                    409, "Reload and review the remaining community cost."
+                )
+            require_idle()
+            if fingerprint(ex.read("evidence")) != s["evidence_sha256"]:
+                raise HTTPException(409, "Saved evidence changed.")
+            g.token_limit = s["token_limit"] = plan["token_limit"]
+            g.request_limit = s["request_limit"] = plan["request_limit"]
+            s.setdefault("community_resumes", []).append(
+                {"commit": commit, "started": time.time(), "forecast": plan}
+            )
+            s.pop("error", None)
+            s["state"] = "QUEUED"
+            ex.write("science", s)
+            app.state.pool.submit(investigate, ex, g, resume=True)
+        return {"run_id": rid}
+
     @router.post("/runs/{rid}/retry-native", status_code=202)
     def retry_native(rid: Identifier, request: Request, data: Retry):
         with lock(root):
@@ -877,6 +962,7 @@ def create(
             if s["state"] == "COMPLETED"
             else [],
             "can_chat": available(m, s),
+            "community_quote": community_quote(m, s, g),
             "can_retry_native": retryable(m, s),
             "retry_quote": retry_quote(m, s, g) if retryable(m, s) else None,
             "receipt": receipt(m, s, turns, g),
