@@ -55,6 +55,12 @@ class Start(BaseModel):
             strip_whitespace=True, min_length=3, max_length=QUESTION_LIMIT
         ),
     ]
+    pilot: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=3, max_length=1000)
+        ]
+        | None
+    ) = None
     focus: Literal["materials", "algorithms"] = "materials"
     search: str = Field(default="", max_length=200)
     protocol: str = Field(pattern=r"^C[0-4]$")
@@ -74,12 +80,17 @@ def investigate(ex, g):
 
     try:
         progress(state="RETRIEVING")
-        goal = manifest["question"]
-        corpus = evidence.retrieve(goal, manifest["search"])
+        pilot = manifest.get("pilot")
+        target = pilot or manifest["question"]
+        corpus = evidence.retrieve(target, manifest["search"])
         ex.write("retrieval", corpus)
         progress(state="REVIEWING_EVIDENCE", candidates=corpus["candidates"])
         pack = evidence.review(
-            g, goal, corpus, algorithms=manifest.get("focus") == "algorithms"
+            g,
+            target,
+            corpus,
+            algorithms=manifest.get("focus") == "algorithms",
+            brief=manifest["question"] if pilot else None,
         )
         ex.write("evidence", pack)
         progress(
@@ -116,7 +127,7 @@ def investigate(ex, g):
         result = execute_session_community(
             session,
             level=manifest["protocol"],
-            goal=goal,
+            goal=pack["claim"],
             initial=initial,
             evidence_pack=pack,
             invoke=g.invoke,
@@ -196,6 +207,7 @@ def receipt(manifest, science, turns, g):
     )
     out = {k: manifest[k] for k in keys}
     out["focus"] = manifest.get("focus", "materials")
+    out["review_scope"] = "pilot" if manifest.get("pilot") else "full_brief"
     for k in (
         "state",
         "error",
@@ -396,7 +408,11 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
     def config(request: Request):
         user = owner(request)
         runs = [
-            {"id": m["run_id"], "question": m["question"][:72], "created": m["created"]}
+            {
+                "id": m["run_id"],
+                "question": (m.get("pilot") or m["question"])[:72],
+                "created": m["created"],
+            }
             for m in map(read, root.glob("*/manifest.json"))
             if m["owner_id"] == user
         ]
@@ -416,7 +432,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
     def start(data: Start, request: Request):
         user = owner(request)
         # Preserve the original request hash for default-focus retries across upgrades.
-        payload = data.model_dump()
+        payload = data.model_dump(exclude_none=True)
         if data.focus == "materials":
             payload.pop("focus")
         request_sha = fingerprint(payload)
@@ -439,10 +455,11 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
                     raise HTTPException(409, "An investigation is in progress.")
             private(folder)
             ex = Exchange(private(folder / "exchange"))
+            target = data.pilot or data.question
             query = (
                 data.search.strip()
-                or " ".join(evidence.tokens(data.question)[:7])[:200]
-                or data.question[:100]
+                or " ".join(evidence.tokens(target)[:7])[:200]
+                or target[:100]
             )
             ex.write("science", {"state": "QUEUED"})
             write(folder / "queue.json", {"turns": []})
@@ -453,6 +470,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
                     "run_id": rid,
                     "thread_id": secrets.token_hex(16),
                     "question": data.question,
+                    "pilot": data.pilot,
                     "focus": data.focus,
                     "search": query,
                     "protocol": data.protocol,
@@ -477,6 +495,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
             "run_id": rid,
             "thread_id": m["thread_id"],
             "question": m["question"],
+            "pilot": m.get("pilot"),
             "search": m["search"],
             "protocol": m["protocol"],
             "science": s,

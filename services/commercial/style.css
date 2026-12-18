@@ -63,3 +63,6 @@ details{border-bottom:1px solid var(--line);padding:13px 0}
 #briefText{max-height:50vh;overflow:auto}
 .focus{margin-bottom:18px}
 #focus{max-width:100%}
+
+.notePilot,#scope p:last-child{font-size:15px;color:var(--muted)}
+#scope{border-left:3px solid var(--green);padding-left:18px}

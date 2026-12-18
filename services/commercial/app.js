@@ -123,6 +123,8 @@ async function refresh(){
       el("brief").hidden=!long;
       el("briefText").textContent=text;
     }
+    el("scope").hidden=!current.pilot;
+    el("pilotText").textContent=current.pilot||"";
     el("meta").textContent=current.protocol+" · "+(receipt.focus==="algorithms"?"Algorithms and systems":"Materials")+" · Run "+rid;
     el("state").textContent=s.state.replaceAll("_"," ");
     const stage=s.state==="COMMUNITY"?s.progress:null;
@@ -178,11 +180,17 @@ async function init(){
     const prior=from&&/^[a-f0-9]{32}$/.test(from)?await api("/runs/"+from):null;
     el("start").hidden=false;
     const question=el("question"),search=el("search");
+    const pilot=el("pilot");
+    pilot.value=prior?.pilot||"";
+    pilot.oninput=()=>{
+      const n=Array.from(pilot.value.trim()).length;
+      pilot.setCustomValidity(n>1000?"Shorten the pilot question to 1,000 characters.":n&&n<3?"Enter at least three characters.":"");
+    };
     question.value=prior?.question??cfg.question;search.value=prior?.search??cfg.search;
     if(prior){
       el("focus").value=prior.receipt.focus;
       const hint=document.createElement("p");
-      hint.textContent="This copy leaves the original run unchanged. Narrow the brief to one testable comparison or edit the search terms. Run investigation starts a fresh evidence review.";
+      hint.textContent="This copy leaves the original run unchanged. Keep the brief and enter one testable comparison in Pilot question. Update the search terms to match. Run investigation starts a fresh evidence review.";
       el("investigate").prepend(hint);
     }
     // Preserve the entire paste. Prevent submission instead of clipping the brief.
@@ -202,7 +210,7 @@ async function init(){
     el("level").value=prior?.protocol??"C1";
     el("level").onchange=()=>el("summary").textContent=cfg.levels[el("level").value];
     el("level").onchange();
-    bind("investigate","/runs",()=>({question:el("question").value,search:el("search").value,focus:el("focus").value,protocol:el("level").value}),
+    bind("investigate","/runs",()=>({question:question.value,pilot:pilot.value.trim()||null,search:el("search").value,focus:el("focus").value,protocol:el("level").value}),
       result=>location.assign("./?run="+result.run_id));
     return;
   }

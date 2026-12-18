@@ -19,6 +19,9 @@
 <div class="row"><label for="question">Research question or brief</label><small id="count"></small></div>
 <textarea id="question" rows="5" minlength="3" aria-describedby="count briefHint" required></textarea>
 <p id="briefHint" hidden>For a long brief, enter focused OpenAlex terms below. Otherwise the search uses the first few keywords.</p>
+<label for="pilot">Pilot question <small>Optional</small></label>
+<p class="notePilot" id="pilotHint">Focus the review and all four proposals on one testable comparison. The full brief stays available as background. Leave blank to investigate the full brief.</p>
+<textarea id="pilot" rows="3" minlength="3" aria-describedby="pilotHint"></textarea>
 <label for="search">OpenAlex search terms</label><input id="search" maxlength="200" placeholder="Optional · derived from your question">
 <div class="row focus"><label for="focus">Evidence and community review focus</label>
 <select id="focus"><option value="materials">Materials</option><option value="algorithms">Algorithms and systems</option></select></div>
@@ -36,6 +39,7 @@
 <section id="run" hidden>
 <div class="row"><span class="eyebrow" id="meta"></span><button class="light" id="download">Save receipt</button></div>
 <h1 id="title"></h1>
+<div id="scope" hidden><h2>Pilot question</h2><p id="pilotText"></p><p>Evidence review and proposals cover only this pilot. The full brief provides context.</p></div>
 <details id="brief" hidden><summary>Full research brief</summary><p id="briefText"></p></details>
 <div class="status" aria-live="polite"><strong id="state"></strong><span id="progress"></span></div>
 <div class="grid"><div id="findings"></div><aside><div id="sources"></div><div id="methods"></div></aside></div>

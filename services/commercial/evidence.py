@@ -147,7 +147,16 @@ ALGORITHM_REVIEW = """
         abstracts from absence in the literature. Never infer novelty from silence."""
 
 
-def review(gemini, question, corpus, *, algorithms=False):
+PILOT_REVIEW = """
+        This question asks for a pilot experiment. Assess only the evidence for
+        designing that test. Identify the intervention or method from the passages
+        and whether a measurable outcome can be defined. Distinguish a baseline
+        proposed for the experiment from a published comparator. An unknown outcome
+        is an open question. Use NEEDS_EVIDENCE if the design lacks a grounded
+        method or observable, and specify which one is missing."""
+
+
+def review(gemini, question, corpus, *, algorithms=False, brief=None):
     pack = dict(
         corpus,
         claim=question,
@@ -156,6 +165,20 @@ def review(gemini, question, corpus, *, algorithms=False):
     )
     if algorithms:
         pack["review_policy"] = "algorithm-hypothesis-v1"
+    if brief is not None:
+        # The reviewer sees only the pilot. Bind its exact scope and background
+        # to the same frozen claim used by every generator and community stage.
+        pack["pilot"] = question
+        pack["claim"] = (
+            f"Pilot question (sole scope of this investigation)\n{question}\n\n"
+            "Propose a testable answer to the pilot only. Explain its relevance to "
+            "the broader goals and leave their validation open.\n\n"
+            f"Research brief for context only (outside this evidence review)\n{brief}"
+        )
+        pack["review_policy"] = ("algorithm" if algorithms else "general") + "-pilot-v1"
+        pack["gaps"].append(
+            "Only the pilot question was reviewed. The broader brief remains unassessed."
+        )
     if not corpus["papers"]:
         pack.update(
             verdict="NEEDS_EVIDENCE",
@@ -239,7 +262,7 @@ def review(gemini, question, corpus, *, algorithms=False):
         ):
             verdict = "NEEDS_EVIDENCE"
             gaps.append("No qualifying mechanistic passage.")
-        if verdict == "NEEDS_EVIDENCE" and len(gaps) == 1:
+        if verdict == "NEEDS_EVIDENCE" and len(gaps) == len(pack["gaps"]):
             raise ReviewIssue("DESCRIBE_MISSING_EVIDENCE_IN_GAPS")
         return dict(pack, papers=accepted, verdict=verdict, gaps=gaps)
 
@@ -261,7 +284,8 @@ def review(gemini, question, corpus, *, algorithms=False):
         Use ADEQUATE if the papers ground testable hypotheses, not necessarily a proof.
         Otherwise use NEEDS_EVIDENCE and list the missing evidence in gaps.
         Limit gap claims to the supplied abstracts."""
-        + (ALGORITHM_REVIEW if algorithms else ""),
+        + (ALGORITHM_REVIEW if algorithms else "")
+        + (PILOT_REVIEW if brief is not None else ""),
         {"question": question, "papers": catalog},
         check,
     )
@@ -298,6 +322,12 @@ def answer(gemini, pack, science, history, turn):
         so and describe a matched control as a proposal. A single-pass pipeline alone
         does not establish joint optimization. A correctness proof does not establish
         a performance advantage. Recheck prior turns against the abstracts."""
+        + (
+            " Only the pilot in pack.pilot was assessed. Treat the broader brief as"
+            " context and label any extrapolation as unverified."
+            if pack.get("pilot")
+            else ""
+        )
         + (
             " Evidence review paused before generation. No proposals or synthesis exist."
             " Discuss what the sources cover, limits, and possible narrower questions."

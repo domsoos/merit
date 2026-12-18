@@ -30,9 +30,22 @@ LONG_BRIEF = (
 )
 
 
-@pytest.mark.parametrize("question", [QUESTION, LONG_BRIEF], ids=["short", "long"])
-def test_native_community_and_restart(tmp_path, monkeypatch, question):
-    monkeypatch.setattr(evidence, "retrieve", lambda *_: CORPUS)
+PILOT = "How could we measure a change in transport when only placement changes?"
+
+
+@pytest.mark.parametrize(
+    ("question", "pilot"),
+    [(QUESTION, None), (LONG_BRIEF, None), (LONG_BRIEF, PILOT)],
+    ids=["short", "long", "pilot"],
+)
+def test_native_community_and_restart(tmp_path, monkeypatch, question, pilot):
+    targets = []
+
+    def retrieve(target, search):
+        targets.append(target)
+        return CORPUS
+
+    monkeypatch.setattr(evidence, "retrieve", retrieve)
 
     def server():
         return app.create(
@@ -44,17 +57,27 @@ def test_native_community_and_restart(tmp_path, monkeypatch, question):
         data = {"question": question, "request_id": uuid.uuid4().hex, "protocol": "C1"}
         if question == LONG_BRIEF:
             data["focus"] = "algorithms"
+        if pilot:
+            data["pilot"] = pilot
         rid = c.post("/runs", json=data).json()["run_id"]
         assert rid == c.post("/runs", json=data).json()["run_id"]
         assert c.post("/runs", json=dict(data, protocol="C2")).status_code == 409
         url = "/runs/" + rid
         status = wait(c, url, lambda r: r["science"]["state"] == "COMPLETED")
         assert status["question"] == question
-        assert (
-            json.loads((tmp_path / rid / "request.json").read_text())["goal"]
-            == question
-        )
+        assert targets == [pilot or question]
+        assert status["pilot"] == pilot
+        goal = json.loads((tmp_path / rid / "request.json").read_text())["goal"]
         receipt = status["receipt"]
+        if pilot:
+            assert c.post("/runs", json=dict(data, pilot=None)).status_code == 409
+            assert pilot in goal and goal.endswith(question)
+            assert receipt["review_scope"] == "pilot"
+            assert receipt["review_policy"] == "algorithm-pilot-v1"
+            assert pilot not in json.dumps(receipt)
+        else:
+            assert goal == question
+            assert receipt["review_scope"] == "full_brief"
         assert receipt["scientific_revision_id"]
         assert receipt["focus"] == data.get("focus", "materials")
         req = json.loads(
@@ -62,6 +85,7 @@ def test_native_community_and_restart(tmp_path, monkeypatch, question):
                 tmp_path / rid / "community/05-synthesis-coordinator/request.json"
             ).read_text()
         )
+        assert json.loads(req["user_prompt"])["context"]["scientific_question"] == goal
         policy = json.loads(req["user_prompt"])["context"]["novelty_policy"]
         assert receipt["novelty_policy_sha256"] == app.fingerprint(policy)
         assert ("new materials" in req["system_prompt"]) == (question == QUESTION)
@@ -333,7 +357,8 @@ def test_background_only_review_pauses(tmp_path):
     assert evidence.review(g, QUESTION, CORPUS)["verdict"] == "NEEDS_EVIDENCE"
 
 
-def test_algorithm_pause_preserves_sources_and_dialogue(tmp_path, monkeypatch):
+@pytest.mark.parametrize("pilot", [None, PILOT])
+def test_algorithm_pause_preserves_sources_and_dialogue(tmp_path, monkeypatch, pilot):
     monkeypatch.setattr(evidence, "retrieve", lambda *_: CORPUS)
     prompts = []
 
@@ -343,6 +368,9 @@ def test_algorithm_pause_preserves_sources_and_dialogue(tmp_path, monkeypatch):
         response = transport(path, payload, timeout)
         if "Review each abstract" in prompt:
             message = response["choices"][0]["message"]
+            assert json.loads(payload["messages"][1]["content"])["question"] == (
+                pilot or LONG_BRIEF
+            )
             review = json.loads(message["content"])
             review.update(verdict="NEEDS_EVIDENCE", gaps=["Missing comparator."])
             message["content"] = json.dumps(review)
@@ -358,12 +386,15 @@ def test_algorithm_pause_preserves_sources_and_dialogue(tmp_path, monkeypatch):
             "focus": "algorithms",
             "protocol": "C1",
             "search": "compiler benchmarks",
+            "pilot": pilot,
             "request_id": uuid.uuid4().hex,
         }
         url = "/runs/" + c.post("/runs", json=data).json()["run_id"]
         result = wait(c, url, lambda r: r["science"]["state"] == "NEEDS_EVIDENCE")
         assert result["can_chat"] and result["search"] == data["search"]
-        assert result["receipt"]["review_policy"] == "algorithm-hypothesis-v1"
+        assert result["receipt"]["review_policy"] == (
+            "algorithm-pilot-v1" if pilot else "algorithm-hypothesis-v1"
+        )
         assert not result["receipt"]["native"] and len(prompts) == 1
         assert "falsifiable comparison" in prompts[0]
         turn = {"text": "What could we compare?", "request_id": uuid.uuid4().hex}
