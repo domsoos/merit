@@ -78,10 +78,13 @@ def investigate(ex, g):
         corpus = evidence.retrieve(goal, manifest["search"])
         ex.write("retrieval", corpus)
         progress(state="REVIEWING_EVIDENCE", candidates=corpus["candidates"])
-        pack = evidence.review(g, goal, corpus)
+        pack = evidence.review(
+            g, goal, corpus, algorithms=manifest.get("focus") == "algorithms"
+        )
         ex.write("evidence", pack)
         progress(
             evidence_sha256=fingerprint(pack),
+            review_policy=pack.get("review_policy", "general-hypothesis-v1"),
             papers=pack["papers"],
             gaps=pack["gaps"],
             verdict=pack["verdict"],
@@ -200,6 +203,7 @@ def receipt(manifest, science, turns, g):
         "scientific_revision_id",
         "evidence_sha256",
         "verdict",
+        "review_policy",
         "retrieved_at",
         "reranker",
         "candidates",
@@ -473,6 +477,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
             "run_id": rid,
             "thread_id": m["thread_id"],
             "question": m["question"],
+            "search": m["search"],
             "protocol": m["protocol"],
             "science": s,
             "turns": turns,

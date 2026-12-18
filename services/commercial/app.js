@@ -59,9 +59,18 @@ function renderScience(s){
     for(const [alias,v] of Object.entries(s.hypotheses)){
       add(detail(body,"Hypothesis "+alias),"p",v.hypothesis);
     }
+  }else if(s.state==="NEEDS_EVIDENCE"){
+    add(body,"h2","Generation paused after evidence review");
+    add(body,"p",s.papers?.length?"The reviewer found too little support for the question as framed. The four generators have not run. The gaps below describe this sample of abstracts only.":"No eligible sources were retained. Try different OpenAlex search terms in a new investigation.");
+    if(current.can_chat){
+      add(body,"p","Ask the coordinator which comparisons the retained sources support, or revise the question and search in a new investigation.");
+      add(add(body,"p"),"a","Discuss these sources").href="#thread";
+    }
+    const refine=add(body,"button","Refine in a new investigation");
+    refine.onclick=()=>location.assign("./?refine="+rid);
   }else if(!s.error){
-    add(body,"h2",s.state==="NEEDS_EVIDENCE"?"More evidence needed":"Investigation in progress");
-    add(body,"p",s.state==="NEEDS_EVIDENCE"?"Review the gaps below before drawing conclusions.":"You can reload this page. Progress is saved on this host.");
+    add(body,"h2","Investigation in progress");
+    add(body,"p","You can reload this page. Progress is saved on this host.");
   }
   if(s.stages?.length){
     add(body,"h3","Community record");
@@ -165,9 +174,17 @@ async function init(){
   for(const r of cfg.runs)el("history").add(new Option(r.question.slice(0,72),r.id));
   el("history").onchange=e=>location.assign(e.target.value?"./?run="+e.target.value:"./");
   if(!rid){
+    const from=new URLSearchParams(location.search).get("refine");
+    const prior=from&&/^[a-f0-9]{32}$/.test(from)?await api("/runs/"+from):null;
     el("start").hidden=false;
     const question=el("question"),search=el("search");
-    question.value=cfg.question;search.value=cfg.search;
+    question.value=prior?.question??cfg.question;search.value=prior?.search??cfg.search;
+    if(prior){
+      el("focus").value=prior.receipt.focus;
+      const hint=document.createElement("p");
+      hint.textContent="This copy leaves the original run unchanged. Narrow the brief to one testable comparison or edit the search terms. Run investigation starts a fresh evidence review.";
+      el("investigate").prepend(hint);
+    }
     // Preserve the entire paste. Prevent submission instead of clipping the brief.
     function checkBrief(){
       const n=Array.from(question.value).length,limit=cfg.question_limit||2000;
@@ -178,11 +195,11 @@ async function init(){
       question.rows=n>500?12:5;
       el("briefHint").hidden=n<=500||!!search.value.trim();
     }
-    question.oninput=()=>{if(search.value===cfg.search)search.value="";checkBrief();};
+    question.oninput=()=>{if(!prior&&search.value===cfg.search)search.value="";checkBrief();};
     search.oninput=checkBrief;
     checkBrief();
     for(const k of Object.keys(cfg.levels))el("level").add(new Option(k,k));
-    el("level").value="C1";
+    el("level").value=prior?.protocol??"C1";
     el("level").onchange=()=>el("summary").textContent=cfg.levels[el("level").value];
     el("level").onchange();
     bind("investigate","/runs",()=>({question:el("question").value,search:el("search").value,focus:el("focus").value,protocol:el("level").value}),

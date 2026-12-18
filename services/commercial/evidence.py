@@ -133,13 +133,29 @@ def passages(abstract, paper_id):
     return {f"{paper_id}S{i}": part for i, part in enumerate(parts, 1)}
 
 
-def review(gemini, question, corpus):
+ALGORITHM_REVIEW = """
+        Assess the feasibility of proposing a testable algorithm hypothesis.
+        Treat the brief's success criteria as targets for future evaluation.
+        Identify a concrete published method, constraint or baseline in the selected
+        passages and ask whether it grounds a falsifiable comparison on at least
+        one central research question. If so, use ADEQUATE and record unresolved
+        subquestions, untested guarantees and missing benchmarks in gaps.
+        A proposed combination need not have already been demonstrated.
+        Use NEEDS_EVIDENCE when no such comparison is grounded. Name the specific
+        missing method or measurement needed to design one. Background or keyword
+        overlap alone is insufficient. Distinguish missing coverage in these
+        abstracts from absence in the literature. Never infer novelty from silence."""
+
+
+def review(gemini, question, corpus, *, algorithms=False):
     pack = dict(
         corpus,
         claim=question,
         papers=[],
         gaps=["Abstracts only. No full-text or independent novelty audit."],
     )
+    if algorithms:
+        pack["review_policy"] = "algorithm-hypothesis-v1"
     if not corpus["papers"]:
         pack.update(
             verdict="NEEDS_EVIDENCE",
@@ -243,7 +259,9 @@ def review(gemini, question, corpus):
         Return all paper IDs exactly once, using your own assessments. Never copy or invent
         quotations or work IDs. Excluded papers only need paper_id and role.
         Use ADEQUATE if the papers ground testable hypotheses, not necessarily a proof.
-        Otherwise use NEEDS_EVIDENCE and list the missing evidence in gaps.""",
+        Otherwise use NEEDS_EVIDENCE and list the missing evidence in gaps.
+        Limit gap claims to the supplied abstracts."""
+        + (ALGORITHM_REVIEW if algorithms else ""),
         {"question": question, "papers": catalog},
         check,
     )
@@ -262,6 +280,7 @@ def answer(gemini, pack, science, history, turn):
             raise ValueError()
         return {"answer": v["answer"], "evidence_links": v["evidence_links"]}
 
+    paused = pack.get("verdict") == "NEEDS_EVIDENCE"
     return gemini.structured(
         "dialogue",
         """You are the MERIT scientific coordinator. Answer the last follow-up using the thread,
@@ -270,7 +289,14 @@ def answer(gemini, pack, science, history, turn):
         using its real numeric work_id. Return {answer:string,evidence_links:[{work_id:integer,
         statement:string,excerpt:exact continuous abstract quote of at least 20 characters,
         relationship:supports|analogy|background|contradicts|constrains}]}. Use background for Background
-        and contradicts for contradictory sources. Include at least one citation.""",
+        and contradicts for contradictory sources. Include at least one citation."""
+        + (
+            " Evidence review paused before generation. No proposals or synthesis exist."
+            " Discuss what the sources cover, limits, and possible narrower questions."
+            " Treat gaps as limits of the reviewed sample. Never assert global absence."
+            if paused
+            else ""
+        ),
         {
             "pack": pack,
             "proposals": science.get("hypotheses"),

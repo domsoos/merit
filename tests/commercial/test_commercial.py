@@ -331,3 +331,43 @@ def test_background_only_review_pauses(tmp_path):
         tmp_path, MODEL, INFO, backend="test_fixture", transport=respond
     )
     assert evidence.review(g, QUESTION, CORPUS)["verdict"] == "NEEDS_EVIDENCE"
+
+
+def test_algorithm_pause_preserves_sources_and_dialogue(tmp_path, monkeypatch):
+    monkeypatch.setattr(evidence, "retrieve", lambda *_: CORPUS)
+    prompts = []
+
+    def paused(path, payload, timeout):
+        prompt = payload["messages"][0]["content"]
+        prompts.append(prompt)
+        response = transport(path, payload, timeout)
+        if "Review each abstract" in prompt:
+            message = response["choices"][0]["message"]
+            review = json.loads(message["content"])
+            review.update(verdict="NEEDS_EVIDENCE", gaps=["Missing comparator."])
+            message["content"] = json.dumps(review)
+        return response
+
+    with TestClient(
+        app.create(tmp_path, MODEL, INFO, backend="test_fixture", transport=paused),
+        headers=HEADERS,
+    ) as c:
+        c.get("/")
+        data = {
+            "question": LONG_BRIEF,
+            "focus": "algorithms",
+            "protocol": "C1",
+            "search": "compiler benchmarks",
+            "request_id": uuid.uuid4().hex,
+        }
+        url = "/runs/" + c.post("/runs", json=data).json()["run_id"]
+        result = wait(c, url, lambda r: r["science"]["state"] == "NEEDS_EVIDENCE")
+        assert result["can_chat"] and result["search"] == data["search"]
+        assert result["receipt"]["review_policy"] == "algorithm-hypothesis-v1"
+        assert not result["receipt"]["native"] and len(prompts) == 1
+        assert "falsifiable comparison" in prompts[0]
+        turn = {"text": "What could we compare?", "request_id": uuid.uuid4().hex}
+        assert c.post(url + "/turns", json=turn).status_code == 202
+        done = wait(c, url, lambda r: r["turns"][0]["state"] == "ANSWERED")
+        assert "paused before generation" in prompts[-1]
+        assert done["science"] == result["science"]

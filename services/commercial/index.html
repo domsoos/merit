@@ -20,7 +20,7 @@
 <textarea id="question" rows="5" minlength="3" aria-describedby="count briefHint" required></textarea>
 <p id="briefHint" hidden>For a long brief, enter focused OpenAlex terms below. Otherwise the search uses the first few keywords.</p>
 <label for="search">OpenAlex search terms</label><input id="search" maxlength="200" placeholder="Optional · derived from your question">
-<div class="row focus"><label for="focus">Community review focus</label>
+<div class="row focus"><label for="focus">Evidence and community review focus</label>
 <select id="focus"><option value="materials">Materials</option><option value="algorithms">Algorithms and systems</option></select></div>
 <div class="row"><label for="level">Community protocol</label><select id="level"></select></div>
 <p id="summary"></p>
@@ -28,7 +28,7 @@
 </form>
 <aside>
 <h2>What happens next</h2>
-<ol><li><b>Ground the question</b><p>Rank public abstracts with BM25. Check source quotations and record gaps.</p></li>
+<ol><li><b>Ground the question</b><p>Rank public abstracts with BM25. Check source quotations and record gaps. If evidence is insufficient, refine the question before generation.</p></li>
 <li><b>Generate four hypotheses</b><p>Direct, CoSci, Robin and Sakana work independently from one frozen evidence pack.</p></li>
 <li><b>Compare and synthesize</b><p>Review anonymous proposals under the selected protocol. Ask follow-ups in the same thread.</p></li></ol>
 <p class="note">Public data only. OpenAlex receives search terms. Google receives the question, evidence and dialogue. API charges may apply. Each run allows up to 100 requests and a 650k token budget including follow-ups.</p>
