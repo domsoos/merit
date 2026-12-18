@@ -642,3 +642,81 @@ def test_reconvene(tmp_path, monkeypatch):
         assert c.get(child_url).json() == result
         assert c.post(child_url + "/turns", json=turn).status_code == 202
         wait(c, child_url, lambda r: r["turns"][-1]["state"] == "ANSWERED")
+
+
+def test_neon_c4_legacy_recovery(tmp_path, monkeypatch):
+    model = "gemini-4-neon"
+
+    def fake(path, body, timeout):
+        return dict(transport(path, body, timeout), model=model)
+
+    monkeypatch.setattr(evidence, "retrieve", lambda *_: CORPUS)
+    original = app.native.run_one
+
+    def partial(stage, folder, gemini, evidence):
+        if stage in {"direct", "robin"}:
+            return original(stage, folder, gemini, evidence)
+        record = {
+            "system": stage,
+            "validated": False,
+            "error": "RUN_BUDGET_EXHAUSTED"
+            if stage == "sakana"
+            else "COSCI_NO_ELIGIBLE_HYPOTHESIS",
+        }
+        app.write(folder / stage / "receipt.json", record)
+        return record
+
+    monkeypatch.setattr(app.native, "run_one", partial)
+    with TestClient(
+        app.create(tmp_path, model, INFO, transport=fake), headers=HEADERS
+    ) as c:
+        c.get("/")
+        data = {"question": QUESTION, "request_id": uuid.uuid4().hex, "protocol": "C4"}
+        start = confirmed(c, data)
+        rid = c.post("/runs", json=start).json()["run_id"]
+        url = "/runs/" + rid
+        failed = wait(c, url, lambda r: r["science"]["state"] == "FAILED")
+        assert failed["receipt"]["forecast"]["token_limit"] == 1500000
+        folder = tmp_path / rid
+        science = failed["science"]
+        for k in ["token_limit", "request_limit"]:
+            science.pop(k)
+        app.write(folder / "science.json", science)
+        rows = app.read(folder / "usage.json")
+        rows.extend(
+            [
+                {
+                    "stage": "cosci",
+                    "prompt_tokens": 6000,
+                    "completion_tokens": 2000,
+                    "total_tokens": 14000,
+                    "reserved": 20000,
+                }
+            ]
+            * (50 - len(rows))
+        )
+        rows.append(
+            {"stage": "sakana", "reserved": 135000, "status": "GEMINI_HTTP_503"}
+        )
+        app.write(folder / "usage.json", rows)
+        monkeypatch.setattr(app.native, "run_one", original)
+        r = c.get(url).json()
+        assert r["receipt"]["budget"]["reserved_unknown"] == 135000
+        q = r["retry_quote"]
+        assert (
+            q["stages"] == 22 and q["estimated_usd"] > 0 and q["request_limit"] == 150
+        )
+        retry = url + "/retry-native"
+        assert c.post(retry, json={}).status_code == 409
+        assert c.post(retry, json={"confirmation": "stale"}).status_code == 409
+        assert app.read(folder / "usage.json") == rows
+        assert (
+            c.post(retry, json={"confirmation": q["confirmation"]}).status_code == 202
+        )
+        result = wait(c, url, lambda r: r["science"]["state"] == "COMPLETED")
+        rec = result["receipt"]
+        assert rec["budget"]["token_limit"] == 1500000 and len(rec["stages"]) == 22
+        assert rec["cost"]["unpriced_calls"] == 1
+        assert app.read(folder / "usage.json")[:51] == rows
+        for k in ["direct", "robin"]:
+            assert rec["native"][k] == failed["receipt"]["native"][k]

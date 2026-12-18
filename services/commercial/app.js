@@ -59,6 +59,8 @@ function renderCost({cost,usage,forecast}){
     (partial?" · "+cost.unpriced_calls+" without a complete estimate":"");
   const charges=el("charges");
   charges.replaceChildren();
+  const budget=current.receipt.budget;
+  add(charges,"p",budget.remaining_tokens.toLocaleString()+" tokens and "+budget.remaining_requests+" requests available after reservations. "+budget.reserved_unknown.toLocaleString()+" tokens reserved for unreported or pending usage.");
   if(cost.reported_reasoning_tokens)add(charges,"p",cost.reported_reasoning_tokens.toLocaleString()+" reasoning tokens reported by Gemini. These count once within output.");
   if(cost.inferred_output_tokens)add(charges,"p",cost.inferred_output_tokens.toLocaleString()+" tokens were included in the total without a matching breakdown. This estimate prices them as output, which may include reasoning.");
   if(forecast)add(charges,"p","Original estimate "+dollars(forecast.estimated_usd)+" USD");
@@ -82,10 +84,16 @@ function renderScience(s){
     const pending=Object.keys(names).filter(k=>!s.native[k].validated);
     add(body,"h2","Generation stopped before community review");
     add(body,"p","Retry uses the saved evidence and keeps validated proposals. New calls count toward this run’s budget. Community review starts once all four proposals validate.");
-    const button=add(body,"button","Retry "+pending.map(k=>names[k]).join(", "));
+    const q=current.retry_quote;
+    if(q){
+      add(body,"h3","Estimated additional cost · "+dollars(q.estimated_usd)+" USD");
+      add(body,"p",q.input_tokens.toLocaleString()+" estimated input and "+q.completion_tokens.toLocaleString()+" predicted output tokens for failed generators and "+q.stages+" community stages. Based on previous attempts and planning allowances. Actual charges can vary.");
+      add(body,"p","Confirming sets cumulative limits of "+q.token_limit.toLocaleString()+" tokens and "+q.request_limit+" requests, including earlier attempts. This is not a dollar cap.");
+    }
+    const button=add(body,"button",(q?"Confirm and retry ":"Retry ")+pending.map(k=>names[k]).join(", "));
     button.onclick=async()=>{
       button.disabled=true;
-      try{await api(endpoint+"/retry-native",{});await refresh();}
+      try{await api(endpoint+"/retry-native",{confirmation:q?.confirmation});await refresh();}
       catch(e){error(e.message);button.disabled=false;}
     };
   }
@@ -289,7 +297,7 @@ function bindInvestigation(values,revision=false){
       el("quoteBasis").textContent=q.total_tokens.toLocaleString()+" tokens across the full run. "+
         (q.sample_count?"Based on "+q.sample_count+" of your completed runs with this model and protocol, adjusted for brief length. ":
         revision?"Planning estimate based on the brief, feedback, prior synthesis, attached dialogue and protocol stages. ":"Planning estimate based on brief length, six abstracts and protocol stages. ")+
-        (q.model_check?"Includes a short model check. ":"")+"Valid for 10 minutes.";
+        (q.model_check?"Includes a short model check. ":"")+"Run limits · "+q.token_limit.toLocaleString()+" tokens and "+q.request_limit+" requests. Valid for 10 minutes.";
       confirm.disabled=false;
       dialog.showModal();
     }catch(e){error(e.message);}

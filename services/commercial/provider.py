@@ -142,7 +142,24 @@ class Gemini:
         self.lock = threading.Lock()
         self.ledger = folder / "usage.json"
         self.calls = read(self.ledger) if self.ledger.exists() else []
-        self.deadline = time.monotonic() + 1200
+        self.token_limit = 650000
+        self.request_limit = 100
+        self.deadline = time.monotonic() + 2400
+
+    def budget(self):
+        with self.lock:
+            used = sum(
+                r["total_tokens"] if "total_tokens" in r else r["reserved"]
+                for r in self.calls
+            )
+            return {
+                "token_limit": self.token_limit,
+                "request_limit": self.request_limit,
+                "reserved_unknown": used
+                - sum(r.get("total_tokens", 0) for r in self.calls),
+                "remaining_tokens": max(0, self.token_limit - used),
+                "remaining_requests": max(0, self.request_limit - len(self.calls)),
+            }
 
     def usage(self, stage=None):
         with self.lock:
@@ -166,10 +183,10 @@ class Gemini:
         )
         with self.lock:
             if (
-                len(self.calls) >= 100
+                len(self.calls) >= self.request_limit
                 or sum(r.get("total_tokens", r["reserved"]) for r in self.calls)
                 + reserve
-                > 650000
+                > self.token_limit
             ):
                 raise Failure("RUN_BUDGET_EXHAUSTED")
             row = {
@@ -245,7 +262,7 @@ class Gemini:
             payload["messages"][0]["content"] += (
                 "\nUse only the supplied corpus. Search and fetch are unavailable. "
                 "Do not invent references. Return empty citation arrays when no tool URLs "
-                "were observed. Call the supplied recording function once."
+                "were observed. Call the supplied recording function once. Match all required fields, types, enum values and score ranges exactly. Keep the tool arguments concise."
             )
         elif stage in {"robin", "sakana"} or request.get("response_format"):
             payload["response_format"] = {"type": "json_object"}

@@ -116,6 +116,10 @@ def forecast(model, question, pilot, protocol, samples, *, probe=False, fixture=
         # a growing discussion history. No claim of tokenizer precision.
         inputs = 78000 + copies * brief + 4200 * n + 350 * n * (n - 1) // 2
         outputs = 18000 + 1100 * n
+        if model == "gemini-4-neon":
+            # Cold-start planning allowance for reasoning and native tool loops.
+            inputs += 200000
+            outputs = 200000 + 6000 * n
     if probe:
         inputs += 200
         outputs += 100
@@ -133,4 +137,38 @@ def forecast(model, question, pilot, protocol, samples, *, probe=False, fixture=
             (inputs * rate["input"] + outputs * rate["output"]) / 1e6, 9
         ),
         "rate_snapshot": SNAPSHOT,
+    }
+
+
+def retry_plan(model, protocol, calls, failed, budget):
+    rate = rates(model)
+    if not rate:
+        return None
+    n = len(stages(protocol))
+    rows = [r for r in calls if r["stage"] in failed and output_tokens(r) is not None]
+    # Repeat failed stages using observed usage with a floor for early cutoffs.
+    heavy = model == "gemini-4-neon"
+    inputs = max(
+        sum(r["prompt_tokens"] for r in rows), len(failed) * (90000 if heavy else 20000)
+    )
+    outputs = max(
+        sum(output_tokens(r) for r in rows), len(failed) * (60000 if heavy else 5000)
+    )
+    inputs += n * (12000 if heavy else 6000) + 350 * n * (n - 1) // 2
+    outputs += n * (6000 if heavy else 1100)
+    extend = budget["token_limit"] < 1500000 and (
+        "RUN_BUDGET_EXHAUSTED" in failed.values()
+        or inputs + outputs > budget["remaining_tokens"]
+        or budget["remaining_requests"] < n + 30
+    )
+    return {
+        "input_tokens": inputs,
+        "completion_tokens": outputs,
+        "stages": n,
+        "estimated_usd": round(
+            (inputs * rate["input"] + outputs * rate["output"]) / 1e6, 6
+        ),
+        "token_limit": 1500000 if extend else budget["token_limit"],
+        "request_limit": 150 if extend else budget["request_limit"],
+        "prior_requests": len(calls),
     }

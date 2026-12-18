@@ -26,7 +26,7 @@ RUNNERS = {
     "cosci": (
         "cosci.py",
         "--wall-clock",
-        "150",
+        "360",
         "--max-ideas",
         "2",
         "--cosci-bin",

@@ -75,6 +75,10 @@ class ConfirmedStart(Start):
     confirmation: Identifier | None = None
 
 
+class Retry(BaseModel):
+    confirmation: str | None = None
+
+
 class Turn(BaseModel):
     mode: Literal["discuss", "develop", "challenge"] = "discuss"
     request_id: Identifier
@@ -271,6 +275,7 @@ def receipt(manifest, science, turns, g):
         stages=[s["stage"] for s in science.get("stages", [])],
         native=science.get("native", {}),
         usage=g.usage(),
+        budget=g.budget(),
         cost=pricing.estimate(g.model, g.calls) if g.backend == "live" else None,
         seed_forwarded=False,
         turns=[
@@ -325,13 +330,18 @@ def create(
 
     def client(ex):
         m = ex.read("manifest")
-        return Gemini(
+        g = Gemini(
             ex.folder,
             m["model"],
             m["model_info"],
             backend=m["backend"],
             **({"transport": transport} if transport else {}),
         )
+
+        s = ex.read("science")
+        g.token_limit = s.get("token_limit", 650000)
+        g.request_limit = s.get("request_limit", 100)
+        return g
 
     @asynccontextmanager
     async def lifespan(app):
@@ -653,6 +663,11 @@ def create(
             raise HTTPException(
                 422, "Pricing unavailable. Choose a model with published rates."
             )
+        large = selected == "gemini-4-neon" or forecast["total_tokens"] > 650000
+        forecast.update(
+            token_limit=1500000 if large else 650000,
+            request_limit=150 if large else 100,
+        )
         with lock(root):
             now = time.monotonic()
             for key in list(quotes):
@@ -693,8 +708,22 @@ def create(
             and m["protocol_version"] == PROTOCOL_VERSION
         )
 
+    def retry_quote(m, s, g):
+        failed = {
+            k: v.get("error") for k, v in s["native"].items() if not v["validated"]
+        }
+        plan = pricing.retry_plan(g.model, m["protocol"], g.calls, failed, g.budget())
+        if plan is None:
+            return None
+        return dict(
+            plan,
+            confirmation=fingerprint(
+                [m["run_id"], s.get("native_retries"), failed, plan, g.calls]
+            ),
+        )
+
     @router.post("/runs/{rid}/retry-native", status_code=202)
-    def retry_native(rid: Identifier, request: Request):
+    def retry_native(rid: Identifier, request: Request, data: Retry):
         with lock(root):
             ex = owned(request, rid)
             m, s = ex.read("manifest"), ex.read("science")
@@ -712,10 +741,26 @@ def create(
                     raise Failure("MISSING_USAGE")
             except Exception:  # noqa: BLE001 - redact private artifact details
                 raise HTTPException(409, "Saved run could not be verified") from None
+            plan = retry_quote(m, s, g)
+            if backend == "live" or plan:
+                if not plan or data.confirmation != plan["confirmation"]:
+                    raise HTTPException(
+                        409, "Reload and review the additional retry cost."
+                    )
+                g.token_limit = s["token_limit"] = plan["token_limit"]
+                g.request_limit = s["request_limit"] = plan["request_limit"]
+                if (
+                    not g.budget()["remaining_requests"]
+                    or not g.budget()["remaining_tokens"]
+                ):
+                    raise HTTPException(
+                        409, "Run budget exhausted. No new requests sent."
+                    )
             s.setdefault("native_retries", []).append(
                 {
                     "commit": commit,
                     "started": time.time(),
+                    "forecast": plan,
                     "prior_failures": {
                         k: v for k, v in previous.items() if not v["validated"]
                     },
@@ -769,7 +814,14 @@ def create(
             )
             if context:
                 ex.write("evidence", pack)
-            ex.write("science", {"state": "QUEUED"})
+            ex.write(
+                "science",
+                {
+                    "state": "QUEUED",
+                    "token_limit": forecast["token_limit"],
+                    "request_limit": forecast["request_limit"],
+                },
+            )
             write(folder / "queue.json", {"turns": []})
             write(
                 folder / "manifest.json",
@@ -806,6 +858,7 @@ def create(
         ex = owned(request, rid)
         m, s = ex.read("manifest"), ex.read("science")
         turns = ex.transcript(owner(request))
+        g = client(ex)
         return {
             "run_id": rid,
             "thread_id": m["thread_id"],
@@ -825,7 +878,8 @@ def create(
             else [],
             "can_chat": available(m, s),
             "can_retry_native": retryable(m, s),
-            "receipt": receipt(m, s, turns, client(ex)),
+            "retry_quote": retry_quote(m, s, g) if retryable(m, s) else None,
+            "receipt": receipt(m, s, turns, g),
         }
 
     @router.post("/runs/{rid}/turns", status_code=202)
