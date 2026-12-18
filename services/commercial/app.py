@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from merit.community.protocols.contracts import (
     DESCRIPTIONS,
     PROTOCOL_VERSION,
+    canonical,
     fingerprint,
 )
 from merit.research.execution import (
@@ -65,6 +66,9 @@ class Start(BaseModel):
     focus: Literal["materials", "algorithms"] = "materials"
     search: str = Field(default="", max_length=200)
     protocol: str = Field(pattern=r"^C[0-4]$")
+    parent_run: Identifier | None = None
+    feedback: TurnText | None = None
+    source_turn: Identifier | None = None
 
 
 class ConfirmedStart(Start):
@@ -72,12 +76,14 @@ class ConfirmedStart(Start):
 
 
 class Turn(BaseModel):
+    mode: Literal["discuss", "develop", "challenge"] = "discuss"
     request_id: Identifier
     text: TurnText
 
 
 def investigate(ex, g, previous=None, *, preflight=None):
     manifest = ex.read("manifest")
+    context = manifest.get("round_context")
 
     def progress(**fields):
         science = ex.read("science")
@@ -92,20 +98,28 @@ def investigate(ex, g, previous=None, *, preflight=None):
             if preflight:
                 progress(state="CHECKING_MODEL")
                 preflight(g)
-            progress(state="RETRIEVING")
-            pilot = manifest.get("pilot")
-            target = pilot or manifest["question"]
-            corpus = evidence.retrieve(target, manifest["search"])
-            ex.write("retrieval", corpus)
-            progress(state="REVIEWING_EVIDENCE", candidates=corpus["candidates"])
-            pack = evidence.review(
-                g,
-                target,
-                corpus,
-                algorithms=manifest.get("focus") == "algorithms",
-                brief=manifest["question"] if pilot else None,
-            )
-            ex.write("evidence", pack)
+            if context:
+                pack = ex.read("evidence")
+                if fingerprint(pack) != context["evidence_sha256"]:
+                    raise Failure("EVIDENCE_CHANGED")
+                progress(
+                    candidates=pack["candidates"], revision_feedback=context["feedback"]
+                )
+            else:
+                progress(state="RETRIEVING")
+                pilot = manifest.get("pilot")
+                target = pilot or manifest["question"]
+                corpus = evidence.retrieve(target, manifest["search"])
+                ex.write("retrieval", corpus)
+                progress(state="REVIEWING_EVIDENCE", candidates=corpus["candidates"])
+                pack = evidence.review(
+                    g,
+                    target,
+                    corpus,
+                    algorithms=manifest.get("focus") == "algorithms",
+                    brief=manifest["question"] if pilot else None,
+                )
+                ex.write("evidence", pack)
             progress(
                 evidence_sha256=fingerprint(pack),
                 review_policy=pack.get("review_policy", "general-hypothesis-v1"),
@@ -144,6 +158,7 @@ def investigate(ex, g, previous=None, *, preflight=None):
             initial=initial,
             evidence_pack=pack,
             invoke=g.invoke,
+            feedback=[context] if context else (),
             algorithms=manifest.get("focus") == "algorithms",
             output=output,
             model=g.model,
@@ -174,28 +189,33 @@ def investigate(ex, g, previous=None, *, preflight=None):
         )
 
 
+def verified_context(ex):
+    pack = ex.read("evidence")
+    science = ex.read("science")
+    if fingerprint(pack) != science["evidence_sha256"]:
+        raise Failure("EVIDENCE_CHANGED")
+    if science["state"] == "COMPLETED":
+        revision = validate_restored_revision(
+            SimpleNamespace(
+                exchange=ex,
+                state=science,
+                pack=pack,
+                community_result={"result": science["synthesis"]},
+            )
+        )
+        if revision["payload"]["receipt"]["execution_binding"][
+            "blinded_hypotheses_sha256"
+        ] != fingerprint(science["hypotheses"]):
+            raise Failure("PROPOSALS_CHANGED")
+    return pack, science
+
+
 def reply(ex, g):
     turn = ex.next_turn()
     if turn is None:
         return
     try:
-        pack = ex.read("evidence")
-        science = ex.read("science")
-        if fingerprint(pack) != science["evidence_sha256"]:
-            raise Failure("EVIDENCE_CHANGED")
-        if science["state"] == "COMPLETED":
-            revision = validate_restored_revision(
-                SimpleNamespace(
-                    exchange=ex,
-                    state=science,
-                    pack=pack,
-                    community_result={"result": science["synthesis"]},
-                )
-            )
-            if revision["payload"]["receipt"]["execution_binding"][
-                "blinded_hypotheses_sha256"
-            ] != fingerprint(science["hypotheses"]):
-                raise Failure("PROPOSALS_CHANGED")
+        pack, science = verified_context(ex)
         fields = evidence.answer(g, pack, science, ex.read("queue")["turns"], turn)
         ex.finish_turn(turn, state="ANSWERED", **fields)
     except Exception as exc:  # noqa: BLE001 - redact details at the worker boundary
@@ -219,6 +239,11 @@ def receipt(manifest, science, turns, g):
         "model_info",
     )
     out = {k: manifest[k] for k in keys}
+    if context := manifest.get("round_context"):
+        out.update(
+            {k: context[k] for k in ("parent_run", "parent_revision", "source_turn")}
+        )
+        out["revision_context_sha256"] = fingerprint(context)
     if "forecast" in manifest:
         out["forecast"] = manifest["forecast"]
     out["focus"] = manifest.get("focus", "materials")
@@ -251,6 +276,7 @@ def receipt(manifest, science, turns, g):
         turns=[
             {
                 "turn_id": t["request_id"],
+                "mode": t.get("mode", "discuss"),
                 "state": t["state"],
                 "sources": [x["work_id"] for x in t.get("evidence_links", [])],
             }
@@ -453,7 +479,8 @@ def create(
         runs = [
             {
                 "id": m["run_id"],
-                "question": (m.get("pilot") or m["question"])[:72],
+                "question": ("Revision · " if m.get("round_context") else "")
+                + (m.get("pilot") or m["question"])[:72],
                 "created": m["created"],
                 "model": m["model"],
             }
@@ -482,13 +509,14 @@ def create(
             "runs": sorted(runs, key=lambda r: -r["created"]),
         }
 
-    def samples(user, selected, protocol):
+    def samples(user, selected, protocol, revision):
         history = sorted(
             (
                 m
                 for m in map(read, root.glob("*/manifest.json"))
                 if m["owner_id"] == user
                 and m["model"] == selected
+                and bool(m.get("round_context")) == revision
                 and m["protocol"] == protocol
                 and m["protocol_version"] == PROTOCOL_VERSION
                 and matches(m)
@@ -515,7 +543,9 @@ def create(
                     (
                         sum(r["prompt_tokens"] for r in rows),
                         sum(outputs),
-                        pricing.text_tokens(m["question"], m.get("pilot")),
+                        m["forecast"]["brief_tokens"]
+                        if revision
+                        else pricing.text_tokens(m["question"], m.get("pilot")),
                     )
                 )
             if len(result) == 10:
@@ -537,18 +567,85 @@ def create(
             payload.pop("focus")
         return fingerprint(payload)
 
+    def prepare_round(request, data, selected):
+        if not data.parent_run:
+            if data.feedback or data.source_turn:
+                raise HTTPException(422, "Feedback needs a parent investigation.")
+            return None, None
+        ex = owned(request, data.parent_run)
+        m = ex.read("manifest")
+        if (
+            not data.feedback
+            or data.protocol != "C3"
+            or selected != m["model"]
+            or data.focus != m.get("focus", "materials")
+            or data.question != m["question"]
+            or data.pilot != m.get("pilot")
+            or data.search != m["search"]
+        ):
+            raise HTTPException(
+                422,
+                "Use the original model, scope and search with C3 and new feedback.",
+            )
+        if ex.read("science")["state"] != "COMPLETED" or not matches(m):
+            raise HTTPException(
+                409,
+                "Reconvene requires a completed investigation with an available model.",
+            )
+        try:
+            pack, science = verified_context(ex)
+        except Exception:  # noqa: BLE001 - do not expose private run details
+            raise HTTPException(
+                409, "The original investigation could not be verified."
+            ) from None
+        dialogue = None
+        if data.source_turn:
+            turn = next(
+                (
+                    t
+                    for t in ex.read("queue")["turns"]
+                    if t["request_id"] == data.source_turn and t["state"] == "ANSWERED"
+                ),
+                None,
+            )
+            if not turn:
+                raise HTTPException(
+                    422, "Choose a completed reply from this investigation."
+                )
+            dialogue = {
+                k: turn[k] for k in ("mode", "text", "answer", "check") if k in turn
+            }
+        context = {
+            "parent_run": data.parent_run,
+            "parent_revision": science["scientific_revision_id"],
+            "evidence_sha256": science["evidence_sha256"],
+            "source_turn": data.source_turn,
+            "selected_dialogue": dialogue,
+            "previous_synthesis": science["synthesis"],
+            "feedback": data.feedback,
+        }
+        try:
+            native.check_capacity(pack, native.revision_goal(pack, context))
+        except Failure:
+            raise HTTPException(
+                422,
+                "Too much revision text. Shorten feedback or omit the attached reply.",
+            ) from None
+        return pack, context
+
     quotes = {}
 
     @router.post("/estimate")
     def estimate(data: Start, request: Request):
         user = owner(request)
         selected = selection(data)
+        _, context = prepare_round(request, data, selected)
         forecast = pricing.forecast(
             selected,
-            data.question,
+            data.question + (canonical(context).decode() if context else ""),
             data.pilot,
             data.protocol,
-            samples(user, selected, data.protocol),
+            samples(user, selected, data.protocol, bool(context)),
             probe=selected not in verified,
             fixture=backend == "test_fixture",
         )
@@ -564,7 +661,13 @@ def create(
             if len(quotes) >= 512:
                 del quotes[next(iter(quotes))]
             key = secrets.token_hex(16)
-            quotes[key] = (now + 600, user, request_hash(data), forecast)
+            quotes[key] = (
+                now + 600,
+                user,
+                request_hash(data),
+                forecast,
+                fingerprint(context),
+            )
         return {"confirmation": key, "forecast": forecast}
 
     def require_idle():
@@ -638,12 +741,14 @@ def create(
                     raise HTTPException(409, "Request ID reused")
                 return {"run_id": rid}
             selected = selection(data)
+            pack, context = prepare_round(request, data, selected)
             quote = quotes.get(data.confirmation)
             if (
                 not quote
                 or quote[0] <= time.monotonic()
                 or quote[1] != user
                 or quote[2] != request_sha
+                or quote[4] != fingerprint(context)
                 or (
                     backend == "live"
                     and quote[3]["rates_per_million_usd"] != pricing.rates(selected)
@@ -662,11 +767,14 @@ def create(
                 or " ".join(evidence.tokens(target)[:7])[:200]
                 or target[:100]
             )
+            if context:
+                ex.write("evidence", pack)
             ex.write("science", {"state": "QUEUED"})
             write(folder / "queue.json", {"turns": []})
             write(
                 folder / "manifest.json",
                 {
+                    **({"round_context": context} if context else {}),
                     "owner_id": user,
                     "run_id": rid,
                     "thread_id": secrets.token_hex(16),
@@ -707,6 +815,14 @@ def create(
             "protocol": m["protocol"],
             "science": s,
             "turns": turns,
+            "children": [
+                child["run_id"]
+                for child in map(read, root.glob("*/manifest.json"))
+                if child["owner_id"] == m["owner_id"]
+                and child.get("round_context", {}).get("parent_run") == rid
+            ]
+            if s["state"] == "COMPLETED"
+            else [],
             "can_chat": available(m, s),
             "can_retry_native": retryable(m, s),
             "receipt": receipt(m, s, turns, client(ex)),
@@ -718,7 +834,9 @@ def create(
         if not available(ex.read("manifest"), ex.read("science")):
             raise HTTPException(409, "Dialogue unavailable")
         try:
-            turn = ex.enqueue(owner(request), data.request_id, data.text)
+            turn = ex.enqueue(
+                owner(request), data.request_id, data.text, mode=data.mode
+            )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         if turn["state"] == "PENDING":

@@ -49,12 +49,13 @@
 <div id="quoteRows"></div>
 <div class="row quoteTotal"><b>Estimated total</b><strong id="quoteTotal"></strong></div>
 <p id="quoteBasis"></p>
-<p class="notePilot">Includes evidence review, four generators and community synthesis. Reasoning tokens, retries and caching can change actual charges. Follow-ups cost extra. This estimate is not a spending cap.</p>
+<p class="notePilot"><span id="quoteNote">Includes evidence review, four generators and community synthesis.</span> Reasoning tokens, retries and caching can change actual charges. Follow-ups cost extra. This estimate is not a spending cap.</p>
 <div class="row"><button class="light" type="button" id="cancelQuote" autofocus>Back to edit</button><button type="button" id="confirmQuote">Confirm and run</button></div>
 </dialog>
 <section id="run" hidden>
 <div class="row"><span class="eyebrow" id="meta"></span><div class="row"><a id="compare" hidden>Try another model</a><button class="light" id="download">Save receipt</button></div></div>
 <h1 id="title"></h1>
+<section id="lineage" hidden></section>
 <div id="scope" hidden><h2>Pilot question</h2><p id="pilotText"></p><p>Evidence review and proposals cover only this pilot. The full brief provides context.</p></div>
 <details id="brief" hidden><summary>Full research brief</summary><p id="briefText"></p></details>
 <div class="status" aria-live="polite"><strong id="state"></strong><span id="progress"></span><strong id="estimate" hidden></strong></div>
@@ -64,9 +65,18 @@
 <div class="grid"><div id="findings"></div><aside><div id="sources"></div><div id="methods"></div></aside></div>
 <section id="thread" hidden><h2>Scientific dialogue</h2><small id="threadId"></small>
 <div id="messages" aria-live="polite"></div>
-<form id="follow"><label for="message">Ask the coordinator</label>
+<form id="follow">
+<div class="row"><label for="mode">Dialogue mode</label>
+<select id="mode" aria-describedby="modeHint">
+<option value="discuss">Discuss</option><option value="develop">Develop</option>
+<option value="challenge">Challenge</option><option value="reconvene" id="reconvene" disabled>Reconvene</option>
+</select></div>
+<p class="notePilot" id="modeHint" aria-live="polite"></p>
+<div id="attach" hidden><label for="sourceTurn">Include a previous question and answer</label>
+<select id="sourceTurn"></select></div>
+<label for="message" id="messageLabel">Ask the coordinator</label>
 <textarea rows="3" required minlength="3" maxlength="2000" id="message" placeholder="Which hypotheses disagree most about the measurement? Cite the papers."></textarea>
-<button type="submit">Send follow-up</button></form></section>
+<button id="send" type="submit">Send follow-up</button></form></section>
 </section></main>
 <footer>MERIT &nbsp; · &nbsp; Research hypotheses require independent validation.</footer>
 </body></html>

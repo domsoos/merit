@@ -131,6 +131,8 @@ def transport(path, body, timeout):
                 "answer": f"Turn {1 + len(data['history'])}. {HYP} [W123]",
                 "evidence_links": [LINK],
             }
+            if data.get("mode") in ("develop", "challenge"):
+                value["check"] = "Enumerate the feasible schedules."
         elif "MERIT Community" in sys:
             value = json.loads(user)["required_schema"]
             if "evidence_links" in value:

@@ -515,3 +515,130 @@ def test_retry_saved_native_after_restart(tmp_path, monkeypatch):
             == before["native"]["robin"]
         )
         assert not done["can_retry_native"]
+
+
+def test_reconvene(tmp_path, monkeypatch):
+    calls = []
+    native_feedback = set()
+    original = provider.Gemini.complete
+
+    def track(self, stage, request, *args):
+        if (
+            stage in app.native.RUNNERS
+            and "Test the proposed counterexample." in json.dumps(request)
+        ):
+            native_feedback.add(stage)
+        return original(self, stage, request, *args)
+
+    monkeypatch.setattr(provider.Gemini, "complete", track)
+
+    def observed(path, body, timeout):
+        calls.append(body)
+        return transport(path, body, timeout)
+
+    monkeypatch.setattr(evidence, "retrieve", lambda *_: CORPUS)
+
+    def server():
+        return app.create(
+            tmp_path, MODEL, INFO, backend="test_fixture", transport=observed
+        )
+
+    with TestClient(server(), headers=HEADERS) as c:
+        c.get("/")
+        data = {
+            "question": LONG_BRIEF,
+            "pilot": PILOT,
+            "focus": "algorithms",
+            "search": "test search",
+            "protocol": "C4",
+            "request_id": uuid.uuid4().hex,
+        }
+        rid = c.post("/runs", json=confirmed(c, data)).json()["run_id"]
+        url = "/runs/" + rid
+        revision = dict(
+            data,
+            protocol="C3",
+            request_id=uuid.uuid4().hex,
+            parent_run=rid,
+            feedback="Test the proposed counterexample.",
+        )
+        assert c.post("/estimate", json=revision).status_code == 409
+        parent = wait(c, url, lambda r: r["science"]["state"] == "COMPLETED")
+        for i, mode in enumerate(["develop", "challenge"]):
+            turn = {
+                "request_id": uuid.uuid4().hex,
+                "text": "Construct a schedule for " + mode,
+                "mode": mode,
+            }
+            assert c.post(url + "/turns", json=turn).status_code == 202
+            assert (
+                c.post(url + "/turns", json=dict(turn, mode="discuss")).status_code
+                == 409
+            )
+            done = wait(c, url, lambda r: r["turns"][-1]["state"] == "ANSWERED")
+            assert (
+                done["turns"][i]["check"]
+                and done["receipt"]["turns"][i]["mode"] == mode
+            )
+            assert "active task" in calls[-1]["messages"][0]["content"]
+            if not i:
+                revision["source_turn"] = turn["request_id"]
+        monkeypatch.setattr(
+            evidence, "retrieve", lambda *_: pytest.fail("Second retrieval")
+        )
+        cookies = dict(c.cookies)
+        c.cookies.clear()
+        c.get("/")
+        assert c.post("/estimate", json=revision).status_code == 404
+        c.cookies.clear()
+        c.cookies.update(cookies)
+        n = len(calls)
+        for bad in [
+            {"source_turn": uuid.uuid4().hex},
+            {"feedback": None},
+            {"pilot": None},
+            {"protocol": "C4"},
+            {"focus": "materials"},
+            {"parent_run": None},
+        ]:
+            assert c.post("/estimate", json=dict(revision, **bad)).status_code == 422
+        assert c.post("/runs", json=revision).status_code == 409
+        payload = confirmed(c, revision)
+        assert (
+            c.post("/runs", json=dict(payload, feedback="changed")).status_code == 409
+        )
+        assert len(calls) == n
+        child = c.post("/runs", json=payload).json()["run_id"]
+        assert child != rid and c.post("/runs", json=payload).json()["run_id"] == child
+        child_url = "/runs/" + child
+        result = wait(c, child_url, lambda r: r["science"]["state"] == "COMPLETED")
+        rec = result["receipt"]
+        assert rec["parent_revision"] == parent["receipt"]["scientific_revision_id"]
+        assert (
+            rec["source_turn"] == revision["source_turn"] and rec["parent_run"] == rid
+        )
+        assert rec["evidence_sha256"] == parent["receipt"]["evidence_sha256"]
+        assert len(rec["stages"]) == 13 and len(rec["native"]) == 4
+        assert native_feedback == set(app.native.RUNNERS)
+        assert result["thread_id"] != parent["thread_id"] and result["turns"] == []
+        assert revision["feedback"] not in json.dumps(rec)
+        assert result["science"]["revision_feedback"] == revision["feedback"]
+        goal = json.loads((tmp_path / child / "request.json").read_text())["goal"]
+        assert (
+            revision["feedback"] in goal and "Enumerate the feasible schedules." in goal
+        )
+        assert "Construct a schedule for challenge" not in goal
+        for path in (tmp_path / child / "community").glob("*/request.json"):
+            context = json.loads(json.loads(path.read_text())["user_prompt"])["context"]
+            assert (
+                app.fingerprint(context["scientist_feedback"][0])
+                == rec["revision_context_sha256"]
+            )
+        assert c.get(url).json() == dict(done, children=[child])
+        saved = tmp_path / rid / "evidence.json"
+        saved.write_text("{}")
+        assert c.post("/estimate", json=revision).status_code == 409
+    with TestClient(server(), headers=HEADERS, cookies=cookies) as c:
+        assert c.get(child_url).json() == result
+        assert c.post(child_url + "/turns", json=turn).status_code == 202
+        wait(c, child_url, lambda r: r["turns"][-1]["state"] == "ANSWERED")

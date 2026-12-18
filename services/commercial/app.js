@@ -136,7 +136,7 @@ function renderScience(s){
   }
   if(s.gaps?.length){add(body,"h3","Evidence limits");for(const gap of s.gaps)add(body,"p",gap);}
   add(sources,"h2","Evidence");
-  add(sources,"p",s.candidates===undefined?"Searching OpenAlex…":s.candidates+" candidates · "+(s.papers?s.papers.length+" retained":s.error?"Review failed":"Reviewing abstracts…"));
+  add(sources,"p",s.candidates===undefined?(current.receipt.parent_run?"Loading saved evidence…":"Searching OpenAlex…"):s.candidates+" candidates · "+(s.papers?s.papers.length+" retained":s.error?"Review failed":"Reviewing abstracts…"));
   for(const paper of s.papers||[]){
     const d=detail(sources,paper.title);
     const a=add(d,"a","W"+paper.work_id+" · "+paper.year);
@@ -153,6 +153,34 @@ function renderScience(s){
     add(line,"small",record?(record.validated?"Validated · "+record.usage.attempts+(record.usage.attempts===1?" call":" calls"):record.error):s.state==="GENERATING"?"Running":"—");
   }
 }
+const modes={
+  discuss:["Discuss","Ask about the evidence, hypotheses or synthesis in this thread."],
+  develop:["Develop","Ask for an original derivation, worked example or algorithm. Check the proposed result independently."],
+  challenge:["Challenge","Test a claim against a counterexample or a competing explanation. Ask what would change the conclusion."],
+  reconvene:["Reconvene","Send feedback and the prior synthesis to all four generators. A separate C3 run reuses the model and evidence for cross-review, rebuttals, revisions and synthesis."]
+};
+function updateMode(){
+  const mode=el("mode").value,round=mode==="reconvene";
+  el("modeHint").textContent=modes[mode][1]+(round?" Review the additional cost before starting.":" Uses the current run’s remaining budget. API charges may apply.");
+  el("attach").hidden=!round;
+  el("messageLabel").textContent=round?"What should the four generators reconsider?":"Ask the coordinator";
+  el("message").placeholder=({discuss:"Which predictions disagree, and why?",develop:"Derive the model and work through a small example.",challenge:"Find a counterexample and calculate both outcomes.",reconvene:"Revise the proposal to address this failure case."})[mode];
+  el("send").textContent=round?"Review round cost":"Send follow-up";
+}
+function renderLineage(receipt,s){
+  const box=el("lineage");
+  box.replaceChildren();
+  box.hidden=!receipt.parent_run&&!current.children.length;
+  if(receipt.parent_run){
+    add(box,"a","View original investigation · "+receipt.parent_run.slice(0,8)).href="./?run="+receipt.parent_run;
+    if(receipt.source_turn)add(box,"a","View attached dialogue").href="./?run="+receipt.parent_run+"#turn-"+receipt.source_turn;
+    if(s.revision_feedback){
+      add(box,"b","Revision request");
+      add(box,"p",s.revision_feedback);
+    }
+  }
+  for(const child of current.children)add(box,"a","View C3 revision · "+child.slice(0,8)).href="./?run="+child;
+}
 async function refresh(){
   clearTimeout(timer);
   try{
@@ -162,6 +190,8 @@ async function refresh(){
     el("run").hidden=false;
     displayModel(receipt.backend,receipt.model);
     renderCost(receipt);
+    renderLineage(receipt,s);
+    el("reconvene").disabled=s.state!=="COMPLETED";
     el("compare").href="./?refine="+rid;
     el("compare").hidden=!["COMPLETED","FAILED","NEEDS_EVIDENCE","INTERRUPTED"].includes(s.state);
     if(el("briefText").textContent!==current.question){
@@ -185,20 +215,41 @@ async function refresh(){
     const pending=turns.some(t=>["PENDING","INFERENCE_STARTED"].includes(t.state));
     el("follow").querySelector("button").disabled=pending;
     if(lastTurns!==JSON.stringify(turns)){
+      const initialThread=lastTurns===undefined;
       el("messages").replaceChildren();
+      const select=el("sourceTurn"),previous=select.value;
+      select.replaceChildren(new Option("No additional dialogue",""));
       for(const t of turns){
-        add(el("messages"),"p",t.text,"ask");
+        const label=modes[t.mode||"discuss"][0];
+        const question=add(el("messages"),"p",t.text,"ask");
+        question.id="turn-"+t.request_id;
+        add(el("messages"),"small",label+" · ");
         add(el("messages"),"small",t.state==="ANSWERED"?"Coordinator":t.state==="FAILED"?"Failed · "+t.error:"Saved · Preparing answer…");
         if(t.answer)add(el("messages"),"p",t.answer,"answer");
+        if(t.check){
+          const check=add(el("messages"),"div",undefined,"check");
+          add(check,"b","Independent check to try");
+          add(check,"p",t.check);
+        }
         refs(el("messages"),t.evidence_links);
+        if(t.state==="ANSWERED")select.add(new Option(t.sequence+" · "+label+" · "+t.text.slice(0,80),t.request_id));
+        if(current.can_chat){
+          const reuse=add(el("messages"),"button","Reuse question","light");
+          reuse.onclick=()=>{
+            el("message").value=t.text;
+            el("message").focus();
+          };
+        }
       }
+      if(previous)select.value=previous;
       lastTurns=JSON.stringify(turns);
+      if(initialThread&&location.hash.startsWith("#turn-"))el(location.hash.slice(1))?.scrollIntoView();
     }
     if(pending||["QUEUED","CHECKING_MODEL","RETRIEVING","REVIEWING_EVIDENCE","GENERATING","COMMUNITY"].includes(s.state))timer=setTimeout(refresh,1200);
   }catch(e){error(e.message);timer=setTimeout(refresh,5000);}
 }
-function bindInvestigation(values){
-  const form=el("investigate"),dialog=el("quote"),review=el("reviewCost"),confirm=el("confirmQuote");
+function bindInvestigation(values,revision=false){
+  const form=el(revision?"follow":"investigate"),dialog=el("quote"),review=el(revision?"send":"reviewCost"),confirm=el("confirmQuote");
   let last,key,pending;
   function invalidate(){
     pending=null;
@@ -208,7 +259,8 @@ function bindInvestigation(values){
   form.addEventListener("change",invalidate);
   el("cancelQuote").onclick=invalidate;
   dialog.oncancel=invalidate;
-  form.onsubmit=async event=>{
+  form.addEventListener("submit",async event=>{
+    if(revision&&el("mode").value!=="reconvene")return;
     event.preventDefault();
     if(review.disabled||dialog.open)return;
     review.disabled=true;error("");
@@ -216,8 +268,13 @@ function bindInvestigation(values){
     if(snapshot!==last){key=id();last=snapshot;}
     try{
       const {forecast:q,confirmation}=await api("/estimate",{...data,request_id:key});
-      if(JSON.stringify(values())!==snapshot)return;
+      if((revision&&el("mode").value!=="reconvene")||JSON.stringify(values())!==snapshot)return;
       pending={snapshot,payload:{...data,request_id:key,confirmation}};
+      if(revision){
+        el("quoteTitle").textContent="Review additional round cost";
+        el("quoteNote").textContent="Only the new C3 run is priced here. It reuses your saved evidence and includes four new proposals and 13 community stages.";
+        confirm.textContent="Confirm and reconvene";
+      }
       el("quoteModel").textContent=q.model+" · "+q.protocol;
       const rows=el("quoteRows"),rates=q.rates_per_million_usd;
       rows.replaceChildren();
@@ -231,16 +288,16 @@ function bindInvestigation(values){
       el("quoteTotal").textContent=dollars(q.estimated_usd);
       el("quoteBasis").textContent=q.total_tokens.toLocaleString()+" tokens across the full run. "+
         (q.sample_count?"Based on "+q.sample_count+" of your completed runs with this model and protocol, adjusted for brief length. ":
-        "Planning estimate based on brief length, six abstracts and protocol stages. ")+
+        revision?"Planning estimate based on the brief, feedback, prior synthesis, attached dialogue and protocol stages. ":"Planning estimate based on brief length, six abstracts and protocol stages. ")+
         (q.model_check?"Includes a short model check. ":"")+"Valid for 10 minutes.";
       confirm.disabled=false;
       dialog.showModal();
     }catch(e){error(e.message);}
     finally{review.disabled=false;}
-  };
+  });
   confirm.onclick=async()=>{
     if(!pending||confirm.disabled)return;
-    if(JSON.stringify(values())!==pending.snapshot){
+    if((revision&&el("mode").value!=="reconvene")||JSON.stringify(values())!==pending.snapshot){
       invalidate();error("The inputs changed. Review cost again.");return;
     }
     const payload=pending.payload;
@@ -256,6 +313,7 @@ function bind(form,url,values,success){
   let last,key;
   el(form).onsubmit=async event=>{
     event.preventDefault();
+    if(form==="follow"&&el("mode").value==="reconvene")return;
     const button=event.target.querySelector("button");
     button.disabled=true;error("");
     const data=values();
@@ -337,7 +395,14 @@ async function init(){
     bindInvestigation(()=>({model:choice.value,question:question.value,pilot:pilot.value.trim()||null,search:el("search").value,focus:el("focus").value,protocol:el("level").value}));
     return;
   }
-  bind("follow",endpoint+"/turns",()=>({text:el("message").value}),async()=>{el("message").value="";await refresh();});
+  el("mode").onchange=updateMode;
+  updateMode();
+  bindInvestigation(()=>({
+    model:current.receipt.model,question:current.question,pilot:current.pilot,
+    focus:current.receipt.focus,search:current.search,protocol:"C3",parent_run:rid,
+    feedback:el("message").value,source_turn:el("sourceTurn").value||null
+  }),true);
+  bind("follow",endpoint+"/turns",()=>({text:el("message").value,mode:el("mode").value}),async()=>{el("message").value="";await refresh();});
   el("download").onclick=()=>{
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([JSON.stringify(current.receipt,null,2)],{type:"application/json"}));

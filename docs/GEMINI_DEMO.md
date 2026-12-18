@@ -23,6 +23,17 @@ The estimate covers the initial workflow through synthesis. MERIT uses the media
 
 The saved receipt includes the initial forecast for new investigations. Existing and new run pages use recorded input and completion tokens to estimate spending per stage including retries and dialogue. Output is the reported total minus the input for each call. This counts reasoning once even if Gemini includes it in completion tokens. Any excess over the completion count without a matching reasoning breakdown appears as inferred output. Saved runs use the same calculation from their original ledger. Historical forecasts also include this output. Missing usage or totals below the sum of input and completion produce a partial or unavailable estimate. Rates use a [Google Developer API pricing](https://ai.google.dev/gemini-api/docs/pricing) snapshot for standard uncached text. Check and update the snapshot when prices change. Free quotas, cache discounts, taxes and separate startup checks are excluded. To enforce spending limits use provider billing controls.
 
+## Scientific dialogue and revisions
+
+Open a saved investigation and scroll to **Scientific dialogue**. Choose **Reuse question** to copy an earlier prompt into the editor. The first three modes use the coordinator, the original model, saved sources and answered turns. Sending a follow-up spends from the current run’s remaining budget. Existing turns default to Discuss.
+
+* **Discuss** asks about findings, conflicting predictions and sources.
+* **Develop** asks for a proposed construction, explicit assumptions, calculations and an independent check. For example, ask for a small integer program and two feasible schedules with different costs.
+* **Challenge** asks for a counterexample or decisive experiment and the strongest claim that survives. Check the arithmetic independently. MERIT checks quotation matches and citation IDs. It does not run a solver or certify the proof.
+* **Reconvene** starts a separate C3 investigation from a completed run. Enter feedback and optionally attach one answered turn. All four native generators independently receive the original scope, frozen evidence, previous synthesis, feedback and any selected question, reply and check. Reviewers receive the same context. Four cross-reviews, four rebuttals, four revisions and one synthesis follow. New anonymous labels are assigned. Hypothesis A may come from a different generator in the new round.
+
+Use **Review round cost** to estimate only the new work. MERIT estimates the extra context and uses previous revision runs separately from initial investigations. **Confirm and reconvene** starts a new run with its own usage ledger and budget. It skips OpenAlex and evidence review, keeping the same model revision, evidence hash and pilot scope. Use a fresh investigation to change evidence or scope. Links connect the two runs. The original synthesis and thread stay intact. Receipts include parent and selected turn identifiers and a hash of the revision context. The full feedback remains in the private workspace and goes to the model.
+
 ## Long briefs and evidence checks
 
 The question field accepts up to 12,000 characters. Longer pastes remain editable and cannot be submitted until shortened. The run page shows a compact title and an expandable brief. Follow-ups remain limited to 2,000 characters. Give explicit OpenAlex terms up to 200 characters for long briefs. Use only public data approved for the external providers.

@@ -291,7 +291,28 @@ def review(gemini, question, corpus, *, algorithms=False, brief=None):
     )
 
 
+MODES = {
+    "discuss": "Discuss the current findings and answer the researcher's actual question.",
+    "develop": """Develop an original theoretical construction. Carry out the requested
+        derivations even when they are absent from the papers. Label new work as proposed
+        and unverified. Give definitions, explicit equations or pseudocode, assumptions
+        and a worked calculation where requested. For counterexamples give concrete
+        input values, feasible alternatives and calculated objectives. Check dimensions,
+        feasibility and arithmetic. Separate claims proved under assumptions from
+        conjectures and empirical tests. Do not substitute a literature summary for a
+        derivation. Include an additional JSON field check (string) describing a specific
+        way to independently check the construction or its first unresolved step.""",
+    "challenge": """Challenge the strongest version of the proposal. Identify the precise
+        claim at risk, test its assumptions, and construct a concrete counterexample or
+        discriminating experiment where possible. Compute both alternatives when comparing
+        numerical examples. Distinguish a refutation from missing evidence. Give the
+        strongest surviving claim and a correction. Include an additional JSON field check
+        (string) specifying a decisive check and what result would change your assessment.""",
+}
+
+
 def answer(gemini, pack, science, history, turn):
+    mode = turn.get("mode", "discuss")
     papers = {p["work_id"]: p for p in pack["papers"]}
 
     def check(v):
@@ -302,26 +323,37 @@ def answer(gemini, pack, science, history, turn):
         refs = {int(x) for x in re.findall(r"\[W(\d+)\]", v["answer"])}
         if refs != {x["work_id"] for x in v["evidence_links"]}:
             raise ValueError()
-        return {"answer": v["answer"], "evidence_links": v["evidence_links"]}
+        result = {"answer": v["answer"], "evidence_links": v["evidence_links"]}
+        if mode != "discuss":
+            if not isinstance(v.get("check"), str) or not v["check"].strip():
+                raise ReviewIssue("INCLUDE_INDEPENDENT_CHECK_STRING")
+            text(v["check"], "CHECK")
+            result["check"] = v["check"]
+        return result
 
     paused = pack.get("verdict") == "NEEDS_EVIDENCE"
     return gemini.structured(
         "dialogue",
         """You are the MERIT scientific coordinator. Answer the last follow-up using the thread,
         proposals, synthesis and supplied abstracts. Discuss conflicting predictions, assumptions and gaps.
-        Never claim a new investigation or experimental validation. Cite each source inline as [W123]
+        You may construct original models and proofs. Do not claim to have run experiments,
+        new searches or solvers. Cite each published source inline as [W123]
         using its real numeric work_id. Return {answer:string,evidence_links:[{work_id:integer,
         statement:string,excerpt:exact continuous abstract quote of at least 20 characters,
         relationship:supports|analogy|background|contradicts|constrains}]}. Use background for Background
-        and contradicts for contradictory sources. Include at least one citation.
+        and contradicts for contradictory sources. Include at least one citation for
+        background or a published finding. Never attribute a new derivation to a paper.
         Distinguish reported results from proposed tests. Cite the passage that directly
-        supports each result. For a numerical comparison give the reported metric,
-        comparator and evaluation scope together, or omit the number. Do not infer a
+        supports each published result. For published numbers give the reported metric,
+        comparator and evaluation scope together, or omit the number. You may calculate
+        new examples with explicitly assumed values. Use plain text equations and keep
+        the answer under 12,000 characters. Do not infer a
         causal effect of one design choice from a comparison of different systems.
-        If the requested comparison was not performed in the supplied evidence, say
-        so and describe a matched control as a proposal. A single-pass pipeline alone
+        If a comparison is missing, label it as proposed. A single-pass pipeline alone
         does not establish joint optimization. A correctness proof does not establish
         a performance advantage. Recheck prior turns against the abstracts."""
+        + "\n"
+        + MODES[mode]
         + (
             " Only the pilot in pack.pilot was assessed. Treat the broader brief as"
             " context and label any extrapolation as unverified."
@@ -337,10 +369,17 @@ def answer(gemini, pack, science, history, turn):
         ),
         {
             "pack": pack,
+            "mode": mode,
+            "revision_feedback": science.get("revision_feedback"),
             "proposals": science.get("hypotheses"),
             "synthesis": science.get("synthesis"),
             "history": [
-                {"question": t["text"], "answer": t["answer"]}
+                {
+                    "question": t["text"],
+                    "answer": t["answer"],
+                    "mode": t.get("mode", "discuss"),
+                    "check": t.get("check"),
+                }
                 for t in history
                 if t["state"] == "ANSWERED"
             ],
