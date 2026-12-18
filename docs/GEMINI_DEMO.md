@@ -23,6 +23,12 @@ Choose **Algorithms and systems** for Community review focused on invariants, co
 
 The evidence reviewer selects paper-specific passage IDs. The server resolves the OpenAlex ID and exact passage locally, then checks the passage against the original abstract with whitespace normalized. Invalid selections receive targeted feedback, with at most three structured review attempts. An invalid output fails closed. A valid review without qualifying evidence pauses generation. Exact source matching does not establish scientific entailment.
 
+## Resume a partial native run
+
+Open the failed investigation and choose **Retry** next to the failed generator names. This action is available for `NATIVE_GENERATION_INCOMPLETE` with the same account, backend, model revision and protocol version. The server checks the saved request, frozen evidence, receipts, original native results and validated proposal hashes before continuing. The failed directories are archived within the run. Each failed generator restarts from the beginning. Previously validated generators make no new calls. Community review starts only after all four validate. The original usage ledger and budget carry over. The receipt keeps the original commit and records retry commits and previous failures under `native_retries`.
+
+Robin requires five proposals and ten pairwise judgments. The commercial adapter accepts a bare JSON list of five valid candidates or the native wrapper and can map explicit candidate IDs to their exact labels. It rejects incomplete comparisons and duplicate or unknown winners. Validation failures trigger bounded retries with format feedback. No candidate, judgment or missing text is synthesized by the adapter.
+
 ## Publish on Perlmutter and deploy on Spin
 
 Use a Perlmutter login node for this entire block. The Mac and gateway shell are unnecessary. Run from a new directory so the existing Glimmer and reproduction checkouts stay untouched.

@@ -44,6 +44,18 @@ function renderScience(s){
   const body=el("findings"),sources=el("sources"),methods=el("methods");
   body.replaceChildren();sources.replaceChildren();methods.replaceChildren();
   if(s.error)add(body,"p",s.error,"bad");
+  if(current.can_retry_native){
+    const names={direct:"Direct",cosci:"CoSci",robin:"Robin",sakana:"Sakana"};
+    const pending=Object.keys(names).filter(k=>!s.native[k].validated);
+    add(body,"h2","Generation stopped before community review");
+    add(body,"p","Retry uses the saved evidence and keeps validated proposals. New calls count toward this run’s budget. Community review starts once all four proposals validate.");
+    const button=add(body,"button","Retry "+pending.map(k=>names[k]).join(", "));
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{await api(endpoint+"/retry-native",{});await refresh();}
+      catch(e){error(e.message);button.disabled=false;}
+    };
+  }
   if(s.synthesis){
     const box=add(body,"article",undefined,"card"),v=s.synthesis;
     add(box,"p","Hypothesis only","eyebrow");
@@ -105,7 +117,7 @@ function renderScience(s){
     const record=s.native?.[name];
     const line=add(methods,"div",undefined,"row");
     add(line,"b",({direct:"Direct",cosci:"CoSci",robin:"Robin",sakana:"Sakana"})[name]);
-    add(line,"small",record?(record.validated?"Validated · "+record.usage.attempts+" calls":record.error):s.state==="GENERATING"?"Running":"—");
+    add(line,"small",record?(record.validated?"Validated · "+record.usage.attempts+(record.usage.attempts===1?" call":" calls"):record.error):s.state==="GENERATING"?"Running":"—");
   }
 }
 async function refresh(){

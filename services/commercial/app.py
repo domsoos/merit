@@ -71,7 +71,7 @@ class Turn(BaseModel):
     text: TurnText
 
 
-def investigate(ex, g):
+def investigate(ex, g, previous=None):
     manifest = ex.read("manifest")
 
     def progress(**fields):
@@ -79,34 +79,39 @@ def investigate(ex, g):
         ex.write("science", dict(science, **fields))
 
     try:
-        progress(state="RETRIEVING")
-        pilot = manifest.get("pilot")
-        target = pilot or manifest["question"]
-        corpus = evidence.retrieve(target, manifest["search"])
-        ex.write("retrieval", corpus)
-        progress(state="REVIEWING_EVIDENCE", candidates=corpus["candidates"])
-        pack = evidence.review(
-            g,
-            target,
-            corpus,
-            algorithms=manifest.get("focus") == "algorithms",
-            brief=manifest["question"] if pilot else None,
-        )
-        ex.write("evidence", pack)
-        progress(
-            evidence_sha256=fingerprint(pack),
-            review_policy=pack.get("review_policy", "general-hypothesis-v1"),
-            papers=pack["papers"],
-            gaps=pack["gaps"],
-            verdict=pack["verdict"],
-            reranker=pack["reranker"],
-            retrieved_at=pack["retrieved_at"],
-        )
-        if pack["verdict"] != "ADEQUATE":
-            progress(state="NEEDS_EVIDENCE")
-            return
+        if previous is not None:
+            pack = ex.read("evidence")
+            if fingerprint(pack) != ex.read("science")["evidence_sha256"]:
+                raise Failure("EVIDENCE_CHANGED")
+        else:
+            progress(state="RETRIEVING")
+            pilot = manifest.get("pilot")
+            target = pilot or manifest["question"]
+            corpus = evidence.retrieve(target, manifest["search"])
+            ex.write("retrieval", corpus)
+            progress(state="REVIEWING_EVIDENCE", candidates=corpus["candidates"])
+            pack = evidence.review(
+                g,
+                target,
+                corpus,
+                algorithms=manifest.get("focus") == "algorithms",
+                brief=manifest["question"] if pilot else None,
+            )
+            ex.write("evidence", pack)
+            progress(
+                evidence_sha256=fingerprint(pack),
+                review_policy=pack.get("review_policy", "general-hypothesis-v1"),
+                papers=pack["papers"],
+                gaps=pack["gaps"],
+                verdict=pack["verdict"],
+                reranker=pack["reranker"],
+                retrieved_at=pack["retrieved_at"],
+            )
+            if pack["verdict"] != "ADEQUATE":
+                progress(state="NEEDS_EVIDENCE")
+                return
         progress(state="GENERATING")
-        initial = native.generate(ex.folder, g, pack, progress)
+        initial = native.generate(ex.folder, g, pack, progress, previous=previous)
         if fingerprint(ex.read("evidence")) != fingerprint(pack):
             raise Failure("EVIDENCE_CHANGED")
         progress(state="COMMUNITY", hypotheses=initial)
@@ -216,6 +221,7 @@ def receipt(manifest, science, turns, g):
         "evidence_sha256",
         "verdict",
         "review_policy",
+        "native_retries",
         "retrieved_at",
         "reranker",
         "candidates",
@@ -428,6 +434,65 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
             "runs": sorted(runs, key=lambda r: -r["created"]),
         }
 
+    def require_idle():
+        for path in root.glob("*/science.json"):
+            if read(path)["state"] in {
+                "QUEUED",
+                "RETRIEVING",
+                "REVIEWING_EVIDENCE",
+                "GENERATING",
+                "COMMUNITY",
+            }:
+                raise HTTPException(409, "An investigation is in progress.")
+
+    def retryable(m, s):
+        return (
+            s["state"] == "FAILED"
+            and s.get("error") == "NATIVE_GENERATION_INCOMPLETE"
+            and s.get("verdict") == "ADEQUATE"
+            and set(s.get("native", {})) == set(native.RUNNERS)
+            and any(not r["validated"] for r in s["native"].values())
+            and m["model"] == model
+            and m["model_info"] == info
+            and m["backend"] == backend
+            and m["protocol_version"] == PROTOCOL_VERSION
+        )
+
+    @router.post("/runs/{rid}/retry-native", status_code=202)
+    def retry_native(rid: Identifier, request: Request):
+        with lock(root):
+            ex = owned(request, rid)
+            m, s = ex.read("manifest"), ex.read("science")
+            if not retryable(m, s):
+                raise HTTPException(409, "Native retry unavailable")
+            require_idle()
+            previous = s["native"]
+            try:
+                pack = ex.read("evidence")
+                if fingerprint(pack) != s["evidence_sha256"]:
+                    raise Failure("EVIDENCE_CHANGED")
+                native.verify_partial(ex.folder, pack, previous, model)
+                g = client(ex)
+                if not g.calls:
+                    raise Failure("MISSING_USAGE")
+            except Exception:  # noqa: BLE001 - redact private artifact details
+                raise HTTPException(409, "Saved run could not be verified") from None
+            s.setdefault("native_retries", []).append(
+                {
+                    "commit": commit,
+                    "started": time.time(),
+                    "prior_failures": {
+                        k: v for k, v in previous.items() if not v["validated"]
+                    },
+                }
+            )
+            s["native"] = {k: v for k, v in previous.items() if v["validated"]}
+            s.pop("error")
+            s["state"] = "QUEUED"
+            ex.write("science", s)
+            app.state.pool.submit(investigate, ex, g, previous)
+        return {"run_id": rid}
+
     @router.post("/runs", status_code=202)
     def start(data: Start, request: Request):
         user = owner(request)
@@ -444,15 +509,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
                 if m["request_sha256"] != request_sha:
                     raise HTTPException(409, "Request ID reused")
                 return {"run_id": rid}
-            for path in root.glob("*/science.json"):
-                if read(path)["state"] in {
-                    "QUEUED",
-                    "RETRIEVING",
-                    "REVIEWING_EVIDENCE",
-                    "GENERATING",
-                    "COMMUNITY",
-                }:
-                    raise HTTPException(409, "An investigation is in progress.")
+            require_idle()
             private(folder)
             ex = Exchange(private(folder / "exchange"))
             target = data.pilot or data.question
@@ -501,6 +558,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
             "science": s,
             "turns": turns,
             "can_chat": available(m, s),
+            "can_retry_native": retryable(m, s),
             "receipt": receipt(m, s, turns, client(ex)),
         }
 

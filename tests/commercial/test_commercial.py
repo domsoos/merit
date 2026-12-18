@@ -403,3 +403,113 @@ def test_algorithm_pause_preserves_sources_and_dialogue(tmp_path, monkeypatch, p
         assert "paused before generation" in prompts[-1]
         assert "comparator and evaluation scope" in prompts[-1]
         assert done["science"] == result["science"]
+
+
+def test_robin_retries_malformed_and_truncated(tmp_path, monkeypatch):
+    attempts = []
+
+    def adapter(path, payload, timeout):
+        attempts.append(copy.deepcopy(payload))
+        data = transport(path, payload, timeout)
+        choice = data["choices"][0]
+        if len(attempts) == 1:
+            choice["finish_reason"] = "length"
+        elif len(attempts) == 2:
+            choice["message"]["content"] = '{"candidates": ['
+        else:
+            raw = json.loads(choice["message"]["content"])["candidates"]
+            choice["message"]["content"] = "```json\n" + json.dumps(raw) + "\n```"
+        return data
+
+    monkeypatch.setattr(provider.time, "sleep", lambda _: None)
+    g = provider.Gemini(
+        tmp_path, MODEL, INFO, backend="test_fixture", transport=adapter
+    )
+    request = {
+        "model": MODEL,
+        "messages": [
+            {"role": "system", "content": "five distinct"},
+            {"role": "user", "content": "generate"},
+        ],
+    }
+    result = g.complete("robin", request)
+    assert (
+        len(json.loads(result["choices"][0]["message"]["content"])["candidates"]) == 5
+    )
+    assert g.usage()["attempts"] == 3
+    assert attempts[1]["max_tokens"] == 8192
+    assert "TRUNCATED" in attempts[1]["messages"][-1]["content"]
+    assert "INVALID_JSON" in attempts[2]["messages"][-1]["content"]
+    assert request["messages"][-1]["content"] == "generate"
+
+
+def test_robin_explicit_pair_only():
+    from services.commercial.robin_format import normalize
+
+    labels = {"1": "(First, 1)", "3": "(Third, 3)"}
+    row = {"Analysis": "comparison", "Reasoning": "reason", "Winner": 3, "Loser": 1}
+    assert json.loads(normalize(json.dumps(row), labels))["Winner"] == labels["3"]
+    for bad in [1, 2, "(First, 3)", None]:
+        with pytest.raises(ValueError):
+            normalize(json.dumps(dict(row, Winner=bad)), labels)
+
+
+def test_retry_saved_native_after_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(evidence, "retrieve", lambda *_: CORPUS)
+    original_runner = app.native.run_one
+
+    def fail_robin(stage, folder, gemini, evidence):
+        if stage != "robin":
+            return original_runner(stage, folder, gemini, evidence)
+        record = {
+            "system": stage,
+            "validated": False,
+            "error": "TRUNCATED_OR_MALFORMED_COMPLETION",
+        }
+        app.write(folder / stage / "receipt.json", record)
+        return record
+
+    monkeypatch.setattr(app.native, "run_one", fail_robin)
+
+    def server():
+        return app.create(
+            tmp_path, MODEL, INFO, backend="test_fixture", transport=transport
+        )
+
+    with TestClient(server(), headers=HEADERS) as c:
+        c.get("/")
+        cookies = c.cookies
+        data = {"question": QUESTION, "protocol": "C1", "request_id": uuid.uuid4().hex}
+        rid = c.post("/runs", json=data).json()["run_id"]
+        url = "/runs/" + rid
+        failed = wait(c, url, lambda r: r["science"]["state"] == "FAILED")
+        assert failed["can_retry_native"]
+        before = failed["receipt"]
+    monkeypatch.setattr(app.native, "run_one", original_runner)
+    monkeypatch.setattr(
+        evidence, "retrieve", lambda *_: pytest.fail("repeated retrieval")
+    )
+    with TestClient(server(), headers=HEADERS) as c:
+        c.get("/")
+        retry = url + "/retry-native"
+        assert c.post(retry, json={}).status_code == 404
+        c.cookies.update(cookies)
+        proposal = tmp_path / rid / "direct" / "proposal.json"
+        saved = app.read(proposal)
+        app.write(proposal, {"hypothesis": "changed"})
+        assert c.post(retry, json={}).status_code == 409
+        app.write(proposal, saved)
+        assert c.post(retry, json={}).status_code == 202
+        assert c.post(retry, json={}).status_code == 409
+        done = wait(c, url, lambda r: r["science"]["state"] == "COMPLETED")
+        after = done["receipt"]
+        assert after["evidence_sha256"] == before["evidence_sha256"]
+        for name in ("direct", "sakana", "cosci"):
+            assert before["native"][name] == after["native"][name]
+        assert after["native"]["robin"]["validated"]
+        assert after["usage"]["attempts"] == before["usage"]["attempts"] + 11 + 5
+        assert (
+            after["native_retries"][0]["prior_failures"]["robin"]
+            == before["native"]["robin"]
+        )
+        assert not done["can_retry_native"]

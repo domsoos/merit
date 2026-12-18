@@ -10,6 +10,8 @@ import urllib.request
 from merit.community.protocols.community_model import NoRedirect
 from services.gateway.live.live_store import read, write
 
+from . import robin_format
+
 API = "https://generativelanguage.googleapis.com/v1beta/"
 SLOTS = threading.BoundedSemaphore(3)
 
@@ -177,6 +179,14 @@ class Gemini:
             )
         elif stage in {"robin", "sakana"} or request.get("response_format"):
             payload["response_format"] = {"type": "json_object"}
+        if stage == "robin":
+            try:
+                labels, instruction = robin_format.contract(payload["messages"])
+            except (ValueError, KeyError, TypeError):
+                raise Failure("ROBIN_UNKNOWN_REQUEST") from None
+            phase = "RANKING" if labels else "GENERATION"
+            payload["messages"] = [dict(m) for m in payload["messages"]]
+            payload["messages"][0]["content"] += "\n" + instruction
         until = min(self.deadline, time.monotonic() + timeout)
         for attempt in range(3):
             with SLOTS:
@@ -203,6 +213,8 @@ class Gemini:
                     choice = data["choices"][0]
                     reason = choice["finish_reason"]
                     if reason == "length":
+                        if stage == "robin":
+                            problem = "TRUNCATED"
                         payload["max_tokens"] = min(
                             payload["max_tokens"] * 2,
                             self.info["outputTokenLimit"],
@@ -219,7 +231,19 @@ class Gemini:
                         raise Failure("COSCI_INVALID_TOOL_CALL")
                     elif reason == "stop" and "tools" not in payload:
                         content = choice["message"].get("content")
-                        if isinstance(content, str) and content.strip():
+                        if stage == "robin":
+                            try:
+                                choice["message"]["content"] = robin_format.normalize(
+                                    content if isinstance(content, str) else "", labels
+                                )
+                                return data
+                            except json.JSONDecodeError:
+                                problem = "INVALID_JSON"
+                            except robin_format.FormatError as exc:
+                                problem = str(exc)
+                            except ValueError:
+                                problem = "INVALID_JSON"
+                        elif isinstance(content, str) and content.strip():
                             if "response_format" not in payload:
                                 return data
                             try:
@@ -229,6 +253,15 @@ class Gemini:
                                 pass
                     else:
                         raise Failure("INCOMPLETE_OR_BLOCKED_COMPLETION")
+                    if stage == "robin":
+                        if attempt == 2:
+                            raise Failure(f"ROBIN_{phase}_{problem}")
+                        payload["temperature"] = 0.1
+                        payload["messages"][-1]["content"] += (
+                            f"\nPrevious response failed validation ({problem}). "
+                            "Return a fresh, shorter, complete JSON object. "
+                            + instruction
+                        )
             if attempt < 2:
                 time.sleep(min(2 ** (attempt + 1), max(0, until - time.monotonic())))
         raise Failure("TRUNCATED_OR_MALFORMED_COMPLETION")
