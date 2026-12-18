@@ -5,7 +5,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from fixture import CORPUS, INFO, MODEL, PACK, QUESTION, transport
+from fixture import CORPUS, INFO, MODEL, PACK, QUESTION, confirmed, transport
 
 from merit.community.protocols.community_selftest import check
 from services.commercial import app, evidence, provider
@@ -59,8 +59,8 @@ def test_native_community_and_restart(tmp_path, monkeypatch, question, pilot):
             data["focus"] = "algorithms"
         if pilot:
             data["pilot"] = pilot
-        rid = c.post("/runs", json=data).json()["run_id"]
-        assert rid == c.post("/runs", json=data).json()["run_id"]
+        rid = c.post("/runs", json=confirmed(c, data)).json()["run_id"]
+        assert rid == c.post("/runs", json=confirmed(c, data)).json()["run_id"]
         assert c.post("/runs", json=dict(data, protocol="C2")).status_code == 409
         url = "/runs/" + rid
         status = wait(c, url, lambda r: r["science"]["state"] == "COMPLETED")
@@ -158,7 +158,7 @@ def test_no_evidence(tmp_path, monkeypatch):
             ).status_code
             == 403
         )
-        url = "/runs/" + c.post("/runs", json=data).json()["run_id"]
+        url = "/runs/" + c.post("/runs", json=confirmed(c, data)).json()["run_id"]
         result = wait(c, url, lambda r: r["science"]["state"] == "NEEDS_EVIDENCE")
         assert not result["can_chat"] and result["receipt"]["usage"]["attempts"] == 0
 
@@ -249,7 +249,9 @@ def test_gateway_login_and_session_ownership(tmp_path, monkeypatch):
             ).status_code
             == 403
         )
-        rid = c.post(path + "/runs", json=data, headers=headers).json()["run_id"]
+        rid = c.post(
+            path + "/runs", json=confirmed(c, data, path, headers), headers=headers
+        ).json()["run_id"]
         url = path + "/runs/" + rid
         wait(c, url, lambda x: x["science"]["state"] == "NEEDS_EVIDENCE")
         c.cookies.set("workspace", "b")
@@ -389,7 +391,7 @@ def test_algorithm_pause_preserves_sources_and_dialogue(tmp_path, monkeypatch, p
             "pilot": pilot,
             "request_id": uuid.uuid4().hex,
         }
-        url = "/runs/" + c.post("/runs", json=data).json()["run_id"]
+        url = "/runs/" + c.post("/runs", json=confirmed(c, data)).json()["run_id"]
         result = wait(c, url, lambda r: r["science"]["state"] == "NEEDS_EVIDENCE")
         assert result["can_chat"] and result["search"] == data["search"]
         assert result["receipt"]["review_policy"] == (
@@ -480,7 +482,7 @@ def test_retry_saved_native_after_restart(tmp_path, monkeypatch):
         c.get("/")
         cookies = c.cookies
         data = {"question": QUESTION, "protocol": "C1", "request_id": uuid.uuid4().hex}
-        rid = c.post("/runs", json=data).json()["run_id"]
+        rid = c.post("/runs", json=confirmed(c, data)).json()["run_id"]
         url = "/runs/" + rid
         failed = wait(c, url, lambda r: r["science"]["state"] == "FAILED")
         assert failed["can_retry_native"]

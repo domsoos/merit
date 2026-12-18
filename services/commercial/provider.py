@@ -2,9 +2,11 @@
 
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from merit.community.protocols.community_model import NoRedirect
@@ -54,20 +56,83 @@ def google(path, body=None, timeout=45):
 
 
 def discover():
+    # The OpenAI bridge needs a pinned text model. Listing alone does not
+    # establish chat, JSON and function-call permissions for a given key.
     models = {}
-    for row in google("models?pageSize=1000")["models"]:
-        name = row["name"].removeprefix("models/")
-        if (
-            name.startswith("gemini-")
-            and "generateContent" in row.get("supportedGenerationMethods", [])
-            and all(
-                row.get(k) for k in ("inputTokenLimit", "outputTokenLimit", "version")
-            )
-        ):
-            models[name] = {
-                k: row[k] for k in ("inputTokenLimit", "outputTokenLimit", "version")
-            }
+    path = "models?pageSize=1000"
+    seen = set()
+    while path not in seen:
+        seen.add(path)
+        page = google(path)
+        for row in page.get("models", []):
+            name = row["name"].removeprefix("models/")
+            keys = ("inputTokenLimit", "outputTokenLimit", "version")
+            if (
+                re.fullmatch(
+                    r"gemini-\d+(?:\.\d+)?-(?:flash(?:-lite)?|pro|carbon|neon|hydrogen)(?:-(?:preview|customtools|exp|[0-9]+))*",
+                    name,
+                )
+                and "generateContent" in row.get("supportedGenerationMethods", [])
+                and all(row.get(k) for k in keys)
+            ):
+                models[name] = {k: row[k] for k in keys}
+        token = page.get("nextPageToken")
+        if not token:
+            break
+        path = "models?pageSize=1000&pageToken=" + urllib.parse.quote(token, safe="")
     return models
+
+
+def check_model(g):
+    model = g.model
+    messages = [{"role": "user", "content": 'Return JSON {"label":"opal"}.'}]
+    for expected in ("opal", "opal2"):
+        result = g.complete(
+            "probe",
+            {
+                "model": model,
+                "messages": messages,
+                "response_format": {"type": "json_object"},
+            },
+        )
+        reply = result["choices"][0]["message"]["content"]
+        if json.loads(reply) != {"label": expected}:
+            raise Failure("STRUCTURED_DIALOGUE_PROBE_FAILED")
+        messages.extend(
+            [
+                {"role": "assistant", "content": reply},
+                {
+                    "role": "user",
+                    "content": "Using the previous label, append the digit 2 and return the same JSON shape.",
+                },
+            ]
+        )
+    tool = {
+        "type": "function",
+        "function": {
+            "name": "record_test",
+            "description": "Record a test label",
+            "parameters": {
+                "type": "object",
+                "properties": {"label": {"type": "string"}},
+                "required": ["label"],
+            },
+        },
+    }
+    result = g.complete(
+        "probe",
+        {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": "Return a tool call."},
+                {"role": "user", "content": "Record the label opal."},
+            ],
+            "tools": [tool],
+        },
+    )
+    args = result["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]
+    if json.loads(args).get("label") != "opal":
+        raise Failure("TOOL_PROBE_FAILED")
 
 
 class Gemini:

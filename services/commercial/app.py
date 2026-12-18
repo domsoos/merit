@@ -36,8 +36,8 @@ from services.gateway.live.live_store import (
     write,
 )
 
-from . import access, evidence, native
-from .provider import Failure, Gemini
+from . import access, evidence, native, pricing
+from .provider import Failure, Gemini, check_model
 
 STATIC = Path(__file__).parent
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
@@ -48,6 +48,7 @@ TurnText = Annotated[
 
 
 class Start(BaseModel):
+    model: str | None = Field(default=None, min_length=1, max_length=128)
     request_id: Identifier
     question: Annotated[
         str,
@@ -66,12 +67,16 @@ class Start(BaseModel):
     protocol: str = Field(pattern=r"^C[0-4]$")
 
 
+class ConfirmedStart(Start):
+    confirmation: Identifier | None = None
+
+
 class Turn(BaseModel):
     request_id: Identifier
     text: TurnText
 
 
-def investigate(ex, g, previous=None):
+def investigate(ex, g, previous=None, *, preflight=None):
     manifest = ex.read("manifest")
 
     def progress(**fields):
@@ -84,6 +89,9 @@ def investigate(ex, g, previous=None):
             if fingerprint(pack) != ex.read("science")["evidence_sha256"]:
                 raise Failure("EVIDENCE_CHANGED")
         else:
+            if preflight:
+                progress(state="CHECKING_MODEL")
+                preflight(g)
             progress(state="RETRIEVING")
             pilot = manifest.get("pilot")
             target = pilot or manifest["question"]
@@ -211,6 +219,8 @@ def receipt(manifest, science, turns, g):
         "model_info",
     )
     out = {k: manifest[k] for k in keys}
+    if "forecast" in manifest:
+        out["forecast"] = manifest["forecast"]
     out["focus"] = manifest.get("focus", "materials")
     out["review_scope"] = "pilot" if manifest.get("pilot") else "full_brief"
     for k in (
@@ -236,6 +246,7 @@ def receipt(manifest, science, turns, g):
         stages=[s["stage"] for s in science.get("stages", [])],
         native=science.get("native", {}),
         usage=g.usage(),
+        cost=pricing.estimate(g.model, g.calls) if g.backend == "live" else None,
         seed_forwarded=False,
         turns=[
             {
@@ -249,7 +260,9 @@ def receipt(manifest, science, turns, g):
     return out
 
 
-def create(root, model, info, *, backend="live", transport=None, gateway=False):
+def create(
+    root, model, info, *, backend="live", transport=None, gateway=False, models=None
+):
     root = private(Path(root).resolve())
     prefix = access.PREFIX if gateway else ""
     commit = (
@@ -258,6 +271,31 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
             ["git", "rev-parse", "HEAD"], cwd=native.ROOT, text=True
         ).strip()
     )
+
+    catalog = {**(models or {}), model: info}
+    verified = {model}
+    unavailable = set()
+
+    def preflight(g):
+        try:
+            check_model(g)
+        except Failure as exc:
+            if str(exc) in {
+                "GEMINI_HTTP_403",
+                "GEMINI_HTTP_404",
+                "PROVIDER_MODEL_MISMATCH",
+            }:
+                unavailable.add(g.model)
+            raise
+        verified.add(g.model)
+
+    def matches(m):
+        return (
+            m["backend"] == backend
+            and m["model"] in catalog
+            and catalog[m["model"]] == m["model_info"]
+            and m["model"] not in unavailable
+        )
 
     def client(ex):
         m = ex.read("manifest")
@@ -282,6 +320,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
                 science = ex.read("science")
                 if science["state"] in {
                     "QUEUED",
+                    "CHECKING_MODEL",
                     "RETRIEVING",
                     "REVIEWING_EVIDENCE",
                     "GENERATING",
@@ -384,9 +423,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
         return (
             s["state"] in {"COMPLETED", "NEEDS_EVIDENCE"}
             and bool(s.get("papers"))
-            and m["model"] == model
-            and m["backend"] == backend
-            and m["model_info"] == info
+            and matches(m)
         )
 
     @router.get("/")
@@ -418,12 +455,23 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
                 "id": m["run_id"],
                 "question": (m.get("pilot") or m["question"])[:72],
                 "created": m["created"],
+                "model": m["model"],
             }
             for m in map(read, root.glob("*/manifest.json"))
             if m["owner_id"] == user
         ]
         return {
             "model": model,
+            "models": [
+                {
+                    "id": name,
+                    "verified": name in verified,
+                    "rates": pricing.rates(name),
+                    "long_rates": pricing.rates(name, prompt=200_001),
+                }
+                for name in sorted(catalog, key=lambda k: (k != model, k))
+                if name not in unavailable
+            ],
             "backend": backend,
             "gateway": gateway,
             "csrf": request.state.csrf,
@@ -434,10 +482,97 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
             "runs": sorted(runs, key=lambda r: -r["created"]),
         }
 
+    def samples(user, selected, protocol):
+        history = sorted(
+            (
+                m
+                for m in map(read, root.glob("*/manifest.json"))
+                if m["owner_id"] == user
+                and m["model"] == selected
+                and m["protocol"] == protocol
+                and m["protocol_version"] == PROTOCOL_VERSION
+                and matches(m)
+            ),
+            key=lambda m: m["created"],
+            reverse=True,
+        )
+        result = []
+        for m in history[:30]:
+            folder = directory(root, m["run_id"])
+            if (
+                read(folder / "science.json")["state"] != "COMPLETED"
+                or not (folder / "usage.json").is_file()
+            ):
+                continue
+            rows = [
+                r
+                for r in read(folder / "usage.json")
+                if r["stage"] not in {"dialogue", "probe"}
+            ]
+            if rows and all(
+                "prompt_tokens" in r and "completion_tokens" in r for r in rows
+            ):
+                result.append(
+                    (
+                        sum(r["prompt_tokens"] for r in rows),
+                        sum(r["completion_tokens"] for r in rows),
+                        pricing.text_tokens(m["question"], m.get("pilot")),
+                    )
+                )
+            if len(result) == 10:
+                break
+        return result
+
+    def selection(data):
+        selected = data.model or model
+        if selected not in catalog or selected in unavailable:
+            raise HTTPException(
+                422, "Model unavailable. Reload to see available models."
+            )
+        return selected
+
+    def request_hash(data):
+        # Default values retain the original request hash across upgrades.
+        payload = data.model_dump(exclude_none=True, exclude={"confirmation"})
+        if data.focus == "materials":
+            payload.pop("focus")
+        return fingerprint(payload)
+
+    quotes = {}
+
+    @router.post("/estimate")
+    def estimate(data: Start, request: Request):
+        user = owner(request)
+        selected = selection(data)
+        forecast = pricing.forecast(
+            selected,
+            data.question,
+            data.pilot,
+            data.protocol,
+            samples(user, selected, data.protocol),
+            probe=selected not in verified,
+            fixture=backend == "test_fixture",
+        )
+        if forecast is None:
+            raise HTTPException(
+                422, "Pricing unavailable. Choose a model with published rates."
+            )
+        with lock(root):
+            now = time.monotonic()
+            for key in list(quotes):
+                if quotes[key][0] <= now:
+                    del quotes[key]
+            if len(quotes) >= 512:
+                del quotes[next(iter(quotes))]
+            key = secrets.token_hex(16)
+            quotes[key] = (now + 600, user, request_hash(data), forecast)
+        return {"confirmation": key, "forecast": forecast}
+
     def require_idle():
         for path in root.glob("*/science.json"):
             if read(path)["state"] in {
                 "QUEUED",
+                "CHECKING_MODEL",
                 "RETRIEVING",
                 "REVIEWING_EVIDENCE",
                 "GENERATING",
@@ -452,9 +587,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
             and s.get("verdict") == "ADEQUATE"
             and set(s.get("native", {})) == set(native.RUNNERS)
             and any(not r["validated"] for r in s["native"].values())
-            and m["model"] == model
-            and m["model_info"] == info
-            and m["backend"] == backend
+            and matches(m)
             and m["protocol_version"] == PROTOCOL_VERSION
         )
 
@@ -471,7 +604,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
                 pack = ex.read("evidence")
                 if fingerprint(pack) != s["evidence_sha256"]:
                     raise Failure("EVIDENCE_CHANGED")
-                native.verify_partial(ex.folder, pack, previous, model)
+                native.verify_partial(ex.folder, pack, previous, m["model"])
                 g = client(ex)
                 if not g.calls:
                     raise Failure("MISSING_USAGE")
@@ -494,13 +627,9 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
         return {"run_id": rid}
 
     @router.post("/runs", status_code=202)
-    def start(data: Start, request: Request):
+    def start(data: ConfirmedStart, request: Request):
         user = owner(request)
-        # Preserve the original request hash for default-focus retries across upgrades.
-        payload = data.model_dump(exclude_none=True)
-        if data.focus == "materials":
-            payload.pop("focus")
-        request_sha = fingerprint(payload)
+        request_sha = request_hash(data)
         rid = fingerprint([user, data.request_id])[:32]
         folder = directory(root, rid)
         with lock(root):
@@ -509,7 +638,23 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
                 if m["request_sha256"] != request_sha:
                     raise HTTPException(409, "Request ID reused")
                 return {"run_id": rid}
+            selected = selection(data)
+            quote = quotes.get(data.confirmation)
+            if (
+                not quote
+                or quote[0] <= time.monotonic()
+                or quote[1] != user
+                or quote[2] != request_sha
+                or (
+                    backend == "live"
+                    and quote[3]["rates_per_million_usd"] != pricing.rates(selected)
+                )
+            ):
+                raise HTTPException(
+                    409, "Review the current cost estimate before starting."
+                )
             require_idle()
+            forecast = quotes.pop(data.confirmation)[3]
             private(folder)
             ex = Exchange(private(folder / "exchange"))
             target = data.pilot or data.question
@@ -533,14 +678,20 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
                     "protocol": data.protocol,
                     "protocol_version": PROTOCOL_VERSION,
                     "request_sha256": request_sha,
-                    "model": model,
-                    "model_info": info,
+                    "model": selected,
+                    "forecast": forecast,
+                    "model_info": catalog[selected],
                     "backend": backend,
                     "commit": commit,
                     "created": time.time(),
                 },
             )
-            app.state.pool.submit(investigate, ex, client(ex))
+            app.state.pool.submit(
+                investigate,
+                ex,
+                client(ex),
+                preflight=None if selected in verified else preflight,
+            )
         return {"run_id": rid}
 
     @router.get("/runs/{rid}")

@@ -13,6 +13,16 @@ bash scripts/commercial_nersc.sh --update
 
 After a successful push, paste the three printed kubectl lines in the Rancher cluster shell. This changes only the merit-gemini image by digest. It retains the existing route, storage, Secret and model override. The single replica restarts and runs the live probe. Finish active investigations and turns before updating. Leave the gateway running. Do not reimport the original manifests. If the updated deployment cannot start, inspect logs and restore the previous working Gemini revision with Rancher.
 
+## Model selection and cost confirmation
+
+The form defaults to the deployment model. The server lists versioned Gemini text models from the key's catalog at startup. The key stays on the host. Models without rates are disabled. Google may list an inaccessible model. After confirmation, the first use of an alternate model checks JSON dialogue and a required tool call with synthetic messages before submitting any research text to Gemini. The server removes denied or mismatched models until restart. A failed check never substitutes another model. The run, retries and dialogue keep the original model and revision. **Try another model** copies the inputs into a fresh investigation with fresh retrieval.
+
+**Review cost** performs local calculations only. It does not query OpenAlex, invoke Gemini or queue a run. **Confirm and run** submits the request. The server requires a single-use confirmation bound to the owner, request ID and form contents. Estimates expire after ten minutes or a restart. Edits require a fresh estimate. A duplicate submission with the same request ID and input returns its existing run.
+
+The estimate covers the initial workflow through synthesis. MERIT uses the median input and output counts of up to ten recent completed runs for the same owner, model revision and protocol. It adjusts inputs for brief length. It excludes dialogue and adds a small allowance for an alternate model check when needed. Without matching history, the calculation in `services/commercial/pricing.py` uses a heuristic for six abstracts, four runners, repeated context and protocol stages. It estimates one token per four bytes of the submitted brief and pilot. The prediction is approximate, especially for models with different reasoning behavior. A pause may cost less. Retries and follow-ups can increase the bill.
+
+The saved receipt includes the initial forecast for new investigations. Existing and new run pages use recorded input and completion tokens to estimate spending per stage including retries and dialogue. Incomplete usage produces a partial or unavailable estimate. Rates use a [Google Developer API pricing](https://ai.google.dev/gemini-api/docs/pricing) snapshot for standard uncached text. Check and update the snapshot when prices change. Free quotas, cache discounts, taxes and separate startup checks are excluded. To enforce spending limits use provider billing controls.
+
 ## Long briefs and evidence checks
 
 The question field accepts up to 12,000 characters. Longer pastes remain editable and cannot be submitted until shortened. The run page shows a compact title and an expandable brief. Follow-ups remain limited to 2,000 characters. Give explicit OpenAlex terms up to 200 characters for long briefs. Use only public data approved for the external providers.
@@ -109,9 +119,9 @@ bash scripts/commercial.sh --list
 bash scripts/commercial.sh --probe-only
 ```
 
-The key prompt is hidden. A preconfigured GEMINI_API_KEY also works. Do not put credentials in Git, browser code, command arguments, chat or screenshots. The model list is discovery only. The probe uses two short JSON completions and one required function call. Default selection prefers gemini-3.1-flash-lite, then gemini-3.5-flash-lite, then gemini-2.5-flash-lite in the model catalog. A failed probe stops startup without silently changing the model. Set MERIT_GEMINI_MODEL to a specific accessible Flash-Lite ID to override the order. The hosted service refuses a more expensive model family. Check your API quota, pricing and permitted data handling before launch. Paid calls are possible.
+The key prompt is hidden. A preconfigured GEMINI_API_KEY also works. Do not put credentials in Git, browser code, command arguments, chat or screenshots. The model list is discovery only. The probe uses two short JSON completions and one required function call. Default selection prefers gemini-3.1-flash-lite, then gemini-3.5-flash-lite, then gemini-2.5-flash-lite in the model catalog. A failed probe stops startup without silently changing the model. Set MERIT_GEMINI_MODEL to change the default. Signed-in users can choose higher-priced models for individual investigations. Check your API quota, pricing and permitted data handling before launch. Paid calls are possible.
 
-For a private rehearsal that submits the example and two questions automatically, run
+For a private rehearsal that asks for cost confirmation, then runs the example and two automated follow-ups, run
 
 ```bash
 bash scripts/commercial.sh --demo
@@ -156,7 +166,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' "$base/config"
 2. Use only public questions. Start the prefilled sodium-ion question with C1, reload during generation and confirm the same run. C1 has four blind reviews, each covering three peers, then one synthesis. C0 has synthesis only. C2, C3 and C4 have 9, 13 and 22 stages respectively. All five website protocols include synthesis. The research ablations are separate.
 3. Verify each generator completed, check quotes against the abstracts, and review the stated gaps. NEEDS_EVIDENCE may permit discussing the retained sources. Empty evidence cannot support a cited answer. Use **Refine in a new investigation** to copy the brief, query, focus and protocol. Narrow the question or change the search, then submit to run a fresh review. The earlier record remains unchanged. Never override a scientific pause.
 4. Ask "Which two hypotheses disagree most about the expected measurement? Cite the underlying papers and identify one unresolved assumption." Reload and ask "For that disagreement, what control would resolve the assumption? Cite the evidence." Check the answers, inline references and excerpts. Confirm two turns in the same thread, no extra run and the same revision. Use Save receipt. A second user's session must not list or access the first user's runs.
-5. A live pass requires backend live, a Flash-Lite model, four validated zero exits with matching observed evidence hashes, completed Community stages, a revision ID and two answered turns with source IDs. Review scientific correctness separately. Do not share cookies, raw runner logs or private transcripts.
+5. A live pass requires backend live, the selected Gemini model, four validated zero exits with matching observed evidence hashes, completed Community stages, a revision ID and two answered turns with source IDs. Review scientific correctness separately. Do not share cookies, raw runner logs or private transcripts.
 
 ## Scope and operating limits
 

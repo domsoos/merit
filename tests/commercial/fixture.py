@@ -189,3 +189,9 @@ def transport(path, body, timeout):
         "choices": [{"index": 0, "finish_reason": reason, "message": message}],
         "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
     }
+
+
+def confirmed(client, data, prefix="", headers=None):
+    result = client.post(prefix + "/estimate", json=data, headers=headers)
+    assert result.status_code == 200, result.text
+    return {**data, "confirmation": result.json()["confirmation"]}
