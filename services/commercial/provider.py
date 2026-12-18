@@ -188,6 +188,11 @@ class Gemini:
                 if type(usage.get(field)) is not int or usage[field] < 0:
                     raise Failure("INCOMPLETE_USAGE")
                 outcome[field] = usage[field]
+            details = usage.get("completion_tokens_details")
+            if isinstance(details, dict):
+                reasoning = details.get("reasoning_tokens")
+                if type(reasoning) is int and reasoning >= 0:
+                    outcome["reasoning_tokens"] = reasoning
             reported = str(data.get("model", "")).removeprefix("models/")
             if reported != self.model:
                 raise Failure("PROVIDER_MODEL_MISMATCH")

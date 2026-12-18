@@ -509,13 +509,12 @@ def create(
                 for r in read(folder / "usage.json")
                 if r["stage"] not in {"dialogue", "probe"}
             ]
-            if rows and all(
-                "prompt_tokens" in r and "completion_tokens" in r for r in rows
-            ):
+            outputs = [pricing.output_tokens(r) for r in rows]
+            if rows and None not in outputs:
                 result.append(
                     (
                         sum(r["prompt_tokens"] for r in rows),
-                        sum(r["completion_tokens"] for r in rows),
+                        sum(outputs),
                         pricing.text_tokens(m["question"], m.get("pilot")),
                     )
                 )

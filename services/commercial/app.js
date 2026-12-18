@@ -53,11 +53,16 @@ function renderCost({cost,usage,forecast}){
   el("estimate").textContent=cost.estimated_usd===null?"Cost unavailable":
     (partial?"Partial est. ":"Est. ")+dollars(cost.estimated_usd)+" USD";
   el("tokenSplit").textContent=usage.prompt_tokens.toLocaleString()+" input · "+
-    usage.completion_tokens.toLocaleString()+" output · "+usage.attempts+" requests"+
+    usage.completion_tokens.toLocaleString()+" completion"+
+    (cost.additional_output_tokens?" · "+cost.additional_output_tokens.toLocaleString()+" additional output":"")+
+    " · "+usage.attempts+" requests"+
     (partial?" · "+cost.unpriced_calls+" without a complete estimate":"");
   const charges=el("charges");
   charges.replaceChildren();
+  if(cost.reported_reasoning_tokens)add(charges,"p",cost.reported_reasoning_tokens.toLocaleString()+" reasoning tokens reported by Gemini. These count once within output.");
+  if(cost.inferred_output_tokens)add(charges,"p",cost.inferred_output_tokens.toLocaleString()+" tokens were included in the total without a matching breakdown. This estimate prices them as output, which may include reasoning.");
   if(forecast)add(charges,"p","Original estimate "+dollars(forecast.estimated_usd)+" USD");
+  if(forecast&&cost.estimated_usd>forecast.estimated_usd)add(charges,"p","Recorded usage exceeds the original estimate.","bad");
   for(const [stage,amount] of Object.entries(cost.by_stage_usd)){
     const row=add(charges,"div",undefined,"row");
     add(row,"span",({direct:"Direct",cosci:"CoSci",robin:"Robin",sakana:"Sakana",probe:"Model check",evidence:"Evidence",community:"Community",dialogue:"Dialogue"})[stage]||stage);

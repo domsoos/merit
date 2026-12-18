@@ -39,6 +39,17 @@ def rates(model, started=None, prompt=0):
     return None
 
 
+def output_tokens(row):
+    """Reconcile both separately counted and already-included reasoning tokens."""
+    fields = ("prompt_tokens", "completion_tokens", "total_tokens")
+    if not all(type(row.get(k)) is int and row[k] >= 0 for k in fields):
+        return None
+    output = row["total_tokens"] - row["prompt_tokens"]
+    if output < row["completion_tokens"]:
+        return None
+    return output
+
+
 def estimate(model, calls):
     """Price each recorded request separately. No assumption about actual billing tier."""
     result = {
@@ -48,19 +59,31 @@ def estimate(model, calls):
         "estimated_usd": None,
         "unpriced_calls": 0,
         "by_stage_usd": {},
+        "priced_output_tokens": 0,
+        "additional_output_tokens": 0,
+        "inferred_output_tokens": 0,
+        "reported_reasoning_tokens": 0,
     }
     if rates(model) is None:
         result["unpriced_calls"] = len(calls)
         return result
     parts = {}
     for row in calls:
-        if not {"total_tokens", "prompt_tokens", "completion_tokens"} <= row.keys():
+        out = output_tokens(row)
+        if out is None:
             result["unpriced_calls"] += 1
             continue
-        inp, out = row["prompt_tokens"], row["completion_tokens"]
-        if inp + out != row["total_tokens"]:
-            result["unpriced_calls"] += 1
-            continue
+        inp = row["prompt_tokens"]
+        extra = out - row["completion_tokens"]
+        result["priced_output_tokens"] += out
+        result["additional_output_tokens"] += extra
+        reasoning = row.get("reasoning_tokens", 0)
+        if type(reasoning) is not int or not 0 <= reasoning <= out:
+            reasoning = 0
+        result["reported_reasoning_tokens"] += reasoning
+        # An unmatched residual is an assumption, not a provider classification.
+        if extra != reasoning:
+            result["inferred_output_tokens"] += extra
         rate = rates(model, row.get("started"), inp)
         stage = row["stage"]
         parts[stage] = parts.get(stage, 0) + inp * rate["input"] + out * rate["output"]

@@ -242,3 +242,47 @@ def test_quote_history_and_protocol():
     assert hist["total_tokens"] == 128859
     assert hist["estimated_usd"] == pytest.approx(0.0557885)
     assert pricing.forecast("gemini-unknown", "test", None, "C1", []) is None
+
+
+def test_legacy_pro_total_with_unclassified_output():
+    saved = dict(row(78069, 12075), total_tokens=122764)
+    cost = pricing.estimate("gemini-3.1-pro-preview", [saved])
+    assert cost["estimated_usd"] == pytest.approx(0.692478)
+    assert cost["priced_output_tokens"] == 44695
+    assert cost["additional_output_tokens"] == cost["inferred_output_tokens"] == 32620
+    assert cost["unpriced_calls"] == 0
+    assert saved["completion_tokens"] == 12075
+
+
+@pytest.mark.parametrize("completion", [5, 12])
+def test_reported_reasoning_counts_once(tmp_path, completion):
+    def send(*_):
+        return {
+            "model": DEFAULT,
+            "choices": [{"finish_reason": "stop"}],
+            "usage": dict(
+                row(10, completion),
+                total_tokens=22,
+                completion_tokens_details={"reasoning_tokens": 7},
+            ),
+        }
+
+    g = provider.Gemini(tmp_path, DEFAULT, INFO, transport=send)
+    g._send("community", {"max_tokens": 100}, 10)
+    cost = pricing.estimate(DEFAULT, app.read(tmp_path / "usage.json"))
+    assert cost["reported_reasoning_tokens"] == 7
+    assert cost["priced_output_tokens"] == 12
+    assert cost["inferred_output_tokens"] == 0
+    assert cost["estimated_usd"] == pytest.approx(0.0000205)
+
+
+def test_partial_estimate_excludes_invalid_and_pending_rows():
+    calls = [
+        dict(row(20, 10), total_tokens=25),
+        {"stage": "community", "status": "in_flight"},
+        dict(row(10, 5), total_tokens=22),
+    ]
+    cost = pricing.estimate(DEFAULT, calls)
+    assert cost["unpriced_calls"] == 2
+    assert cost["priced_output_tokens"] == 12
+    assert cost["estimated_usd"] == pytest.approx(0.0000205)
