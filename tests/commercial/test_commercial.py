@@ -370,4 +370,5 @@ def test_algorithm_pause_preserves_sources_and_dialogue(tmp_path, monkeypatch):
         assert c.post(url + "/turns", json=turn).status_code == 202
         done = wait(c, url, lambda r: r["turns"][0]["state"] == "ANSWERED")
         assert "paused before generation" in prompts[-1]
+        assert "comparator and evaluation scope" in prompts[-1]
         assert done["science"] == result["science"]

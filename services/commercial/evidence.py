@@ -289,7 +289,15 @@ def answer(gemini, pack, science, history, turn):
         using its real numeric work_id. Return {answer:string,evidence_links:[{work_id:integer,
         statement:string,excerpt:exact continuous abstract quote of at least 20 characters,
         relationship:supports|analogy|background|contradicts|constrains}]}. Use background for Background
-        and contradicts for contradictory sources. Include at least one citation."""
+        and contradicts for contradictory sources. Include at least one citation.
+        Distinguish reported results from proposed tests. Cite the passage that directly
+        supports each result. For a numerical comparison give the reported metric,
+        comparator and evaluation scope together, or omit the number. Do not infer a
+        causal effect of one design choice from a comparison of different systems.
+        If the requested comparison was not performed in the supplied evidence, say
+        so and describe a matched control as a proposal. A single-pass pipeline alone
+        does not establish joint optimization. A correctness proof does not establish
+        a performance advantage. Recheck prior turns against the abstracts."""
         + (
             " Evidence review paused before generation. No proposals or synthesis exist."
             " Discuss what the sources cover, limits, and possible narrower questions."
