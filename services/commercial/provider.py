@@ -18,6 +18,13 @@ class Failure(RuntimeError):
     """Only fixed error codes are safe to publish."""
 
 
+class ReviewIssue(ValueError):
+    """Fixed validation reason with an optional server-assigned paper label."""
+
+    def __init__(self, reason, key=None):
+        super().__init__(reason if key is None else f"{reason}_{key}")
+
+
 def google(path, body=None, timeout=45):
     key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     if not key:
@@ -297,11 +304,25 @@ at least 0.55, linked by supports, constrains or analogy where scientifically ju
             value = json.loads(data["choices"][0]["message"]["content"])
             try:
                 return validate(value)
-            except (ValueError, KeyError, TypeError, AttributeError, IndexError):
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": "Repair the schema, IDs, and exact quotations using the original data. Never invent a source.",
-                    }
+            except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+                issue = str(exc) if isinstance(exc, ReviewIssue) else ""
+                if attempt == 2:
+                    suffix = f" ({issue})" if issue else ""
+                    raise Failure(f"INVALID_{stage.upper()}_OUTPUT{suffix}") from None
+                messages.extend(
+                    [
+                        {
+                            "role": "assistant",
+                            "content": data["choices"][0]["message"]["content"],
+                        },
+                        {
+                            "role": "user",
+                            "content": (
+                                f"Validation failed ({issue}). Correct this error and return the full JSON "
+                                "object. Use only the original papers and their exact passage keys."
+                                if issue
+                                else "Repair the schema, IDs, and exact quotations using the original data. Never invent a source."
+                            ),
+                        },
+                    ]
                 )
-        raise Failure("INVALID_" + stage.upper() + "_OUTPUT")

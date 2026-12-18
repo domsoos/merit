@@ -82,7 +82,7 @@ function renderScience(s){
   }
   if(s.gaps?.length){add(body,"h3","Evidence limits");for(const gap of s.gaps)add(body,"p",gap);}
   add(sources,"h2","Evidence");
-  add(sources,"p",s.candidates===undefined?"Searching OpenAlex…":s.candidates+" candidates · "+(s.papers?.length??"…")+" retained");
+  add(sources,"p",s.candidates===undefined?"Searching OpenAlex…":s.candidates+" candidates · "+(s.papers?s.papers.length+" retained":s.error?"Review failed":"Reviewing abstracts…"));
   for(const paper of s.papers||[]){
     const d=detail(sources,paper.title);
     const a=add(d,"a","W"+paper.work_id+" · "+paper.year);
@@ -106,8 +106,15 @@ async function refresh(){
     error("");
     const {science:s,turns,receipt}=current;
     el("run").hidden=false;
-    el("title").textContent=current.question;
-    el("meta").textContent=current.protocol+" · Run "+rid;
+    if(el("briefText").textContent!==current.question){
+      const text=current.question;
+      const long=text.length>240;
+      const first=text.split(/\r?\n/)[0].replace(/^#+\s*/,"").trim();
+      el("title").textContent=long?(first.length>180?first.slice(0,177)+"…":first||"Research brief"):text;
+      el("brief").hidden=!long;
+      el("briefText").textContent=text;
+    }
+    el("meta").textContent=current.protocol+" · "+(receipt.focus==="algorithms"?"Algorithms and systems":"Materials")+" · Run "+rid;
     el("state").textContent=s.state.replaceAll("_"," ");
     const stage=s.state==="COMMUNITY"?s.progress:null;
     el("progress").textContent=(stage?stage.phase+" · "+stage.completed_stages+"/"+stage.total_stages+" · ":"")+receipt.usage.known_tokens+" recorded tokens";
@@ -159,13 +166,26 @@ async function init(){
   el("history").onchange=e=>location.assign(e.target.value?"./?run="+e.target.value:"./");
   if(!rid){
     el("start").hidden=false;
-    el("question").value=cfg.question;el("search").value=cfg.search;
-    el("question").oninput=()=>{if(el("search").value===cfg.search)el("search").value="";};
+    const question=el("question"),search=el("search");
+    question.value=cfg.question;search.value=cfg.search;
+    // Preserve the entire paste. Prevent submission instead of clipping the brief.
+    function checkBrief(){
+      const n=Array.from(question.value).length,limit=cfg.question_limit||2000;
+      const over=n>limit;
+      el("count").textContent=n.toLocaleString()+" / "+limit.toLocaleString();
+      el("count").classList.toggle("over",over);
+      question.setCustomValidity(over?"Shorten the brief by "+(n-limit)+" characters.":"");
+      question.rows=n>500?12:5;
+      el("briefHint").hidden=n<=500||!!search.value.trim();
+    }
+    question.oninput=()=>{if(search.value===cfg.search)search.value="";checkBrief();};
+    search.oninput=checkBrief;
+    checkBrief();
     for(const k of Object.keys(cfg.levels))el("level").add(new Option(k,k));
     el("level").value="C1";
     el("level").onchange=()=>el("summary").textContent=cfg.levels[el("level").value];
     el("level").onchange();
-    bind("investigate","/runs",()=>({question:el("question").value,search:el("search").value,protocol:el("level").value}),
+    bind("investigate","/runs",()=>({question:el("question").value,search:el("search").value,focus:el("focus").value,protocol:el("level").value}),
       result=>location.assign("./?run="+result.run_id));
     return;
   }

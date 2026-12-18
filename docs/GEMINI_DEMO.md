@@ -2,6 +2,25 @@
 
 The pilot adds a separate service at `https://merit-api.lbl.gov/api/workspace/v1/gemini/`. This is the intended address after installation. The homepage, existing gateway, review portal, Glimmer runners and published reproduction stay in place. Never copy this checkout over the deployed gateway. The public development branch lacks its workspace router and release overlays.
 
+## Update a running Spin pilot
+
+Inside the existing commercial checkout on a Perlmutter login node, run
+
+```bash
+git pull --ff-only &&
+bash scripts/commercial_nersc.sh --update
+```
+
+After a successful push, paste the three printed kubectl lines in the Rancher cluster shell. This changes only the merit-gemini image by digest. It retains the existing route, storage, Secret and model override. The single replica restarts and runs the live probe. Finish active investigations and turns before updating. Leave the gateway running. Do not reimport the original manifests. If the updated deployment cannot start, inspect logs and restore the previous working Gemini revision with Rancher.
+
+## Long briefs and evidence checks
+
+The question field accepts up to 12,000 characters. Longer pastes remain editable and cannot be submitted until shortened. The run page shows a compact title and an expandable brief. Follow-ups remain limited to 2,000 characters. Give explicit OpenAlex terms up to 200 characters for long briefs. Use only public data approved for the external providers.
+
+Choose **Algorithms and systems** for Community review focused on invariants, cost models, proof obligations, counterexamples and baselines. Materials remains the default. Both modes use the same four runners, stage schedule, evidence checks and scientific validators. The policy hash and chosen focus are recorded in new receipts. Neither mode executes proposed experiments or verifies mathematical proofs.
+
+The evidence reviewer selects paper-specific passage IDs. The server resolves the OpenAlex ID and exact passage locally, then checks the passage against the original abstract with whitespace normalized. Invalid selections receive targeted feedback, with at most three structured review attempts. An invalid output fails closed. A valid review without qualifying evidence pauses generation. Exact source matching does not establish scientific entailment.
+
 ## Publish on Perlmutter and deploy on Spin
 
 Use a Perlmutter login node for this entire block. The Mac and gateway shell are unnecessary. Run from a new directory so the existing Glimmer and reproduction checkouts stay untouched.

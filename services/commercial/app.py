@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -41,21 +41,28 @@ from .provider import Failure, Gemini
 
 STATIC = Path(__file__).parent
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
-Text = Annotated[
+QUESTION_LIMIT = 12_000
+TurnText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=3, max_length=2000)
 ]
 
 
 class Start(BaseModel):
     request_id: Identifier
-    question: Text
+    question: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=3, max_length=QUESTION_LIMIT
+        ),
+    ]
+    focus: Literal["materials", "algorithms"] = "materials"
     search: str = Field(default="", max_length=200)
     protocol: str = Field(pattern=r"^C[0-4]$")
 
 
 class Turn(BaseModel):
     request_id: Identifier
-    text: Text
+    text: TurnText
 
 
 def investigate(ex, g):
@@ -110,6 +117,7 @@ def investigate(ex, g):
             initial=initial,
             evidence_pack=pack,
             invoke=g.invoke,
+            algorithms=manifest.get("focus") == "algorithms",
             output=output,
             model=g.model,
             model_revision=g.info["version"],
@@ -129,6 +137,7 @@ def investigate(ex, g):
             stages=stages,
             synthesis=result.get("result"),
             community_executed=result["community_executed"],
+            novelty_policy_sha256=result["novelty_policy_sha256"],
             accounting=result["accounting"],
         )
     except Exception as exc:  # noqa: BLE001 - redact details at the worker boundary
@@ -183,9 +192,11 @@ def receipt(manifest, science, turns, g):
         "model_info",
     )
     out = {k: manifest[k] for k in keys}
+    out["focus"] = manifest.get("focus", "materials")
     for k in (
         "state",
         "error",
+        "novelty_policy_sha256",
         "scientific_revision_id",
         "evidence_sha256",
         "verdict",
@@ -381,7 +392,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
     def config(request: Request):
         user = owner(request)
         runs = [
-            {"id": m["run_id"], "question": m["question"], "created": m["created"]}
+            {"id": m["run_id"], "question": m["question"][:72], "created": m["created"]}
             for m in map(read, root.glob("*/manifest.json"))
             if m["owner_id"] == user
         ]
@@ -392,6 +403,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
             "csrf": request.state.csrf,
             "levels": DESCRIPTIONS,
             "question": evidence.QUESTION,
+            "question_limit": QUESTION_LIMIT,
             "search": evidence.SEARCH,
             "runs": sorted(runs, key=lambda r: -r["created"]),
         }
@@ -399,12 +411,17 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
     @router.post("/runs", status_code=202)
     def start(data: Start, request: Request):
         user = owner(request)
+        # Preserve the original request hash for default-focus retries across upgrades.
+        payload = data.model_dump()
+        if data.focus == "materials":
+            payload.pop("focus")
+        request_sha = fingerprint(payload)
         rid = fingerprint([user, data.request_id])[:32]
         folder = directory(root, rid)
         with lock(root):
             if folder.exists():
                 m = owned(request, rid).read("manifest")
-                if m["request_sha256"] != fingerprint(data.model_dump()):
+                if m["request_sha256"] != request_sha:
                     raise HTTPException(409, "Request ID reused")
                 return {"run_id": rid}
             for path in root.glob("*/science.json"):
@@ -420,7 +437,7 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
             ex = Exchange(private(folder / "exchange"))
             query = (
                 data.search.strip()
-                or " ".join(evidence.tokens(data.question)[:7])
+                or " ".join(evidence.tokens(data.question)[:7])[:200]
                 or data.question[:100]
             )
             ex.write("science", {"state": "QUEUED"})
@@ -432,10 +449,11 @@ def create(root, model, info, *, backend="live", transport=None, gateway=False):
                     "run_id": rid,
                     "thread_id": secrets.token_hex(16),
                     "question": data.question,
+                    "focus": data.focus,
                     "search": query,
                     "protocol": data.protocol,
                     "protocol_version": PROTOCOL_VERSION,
-                    "request_sha256": fingerprint(data.model_dump()),
+                    "request_sha256": request_sha,
                     "model": model,
                     "model_info": info,
                     "backend": backend,

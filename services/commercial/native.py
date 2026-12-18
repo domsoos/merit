@@ -186,7 +186,10 @@ def run_one(stage, folder, gemini, evidence):
 
 def generate(folder, gemini, pack, progress):
     evidence = canonical(pack).decode()
-    if len(evidence.encode()) > 90000:
+    # CoSci passes the full goal AND the serialized evidence in one argv entry.
+    # Leave space for runner instructions under Linux's 128 KiB per-argument cap.
+    size = len(evidence.encode())
+    if size > 90000 or size + len(pack["claim"].encode()) > 128000:
         raise Failure("EVIDENCE_EXCEEDS_COSCI_CLI_CAPACITY")
     write(
         folder / "request.json",
