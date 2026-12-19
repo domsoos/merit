@@ -13,60 +13,13 @@ from pathlib import Path
 import uvicorn
 
 from .app import create, native
-from .provider import Failure, Gemini, discover
+from .provider import Failure, Gemini, check_model, discover
 
 
 def probe(model, info):
     with tempfile.TemporaryDirectory() as tmp:
         g = Gemini(Path(tmp), model, info)
-        messages = [{"role": "user", "content": 'Return JSON {"label":"opal"}.'}]
-        for expected in ("opal", "opal2"):
-            result = g.complete(
-                "probe",
-                {
-                    "model": model,
-                    "messages": messages,
-                    "response_format": {"type": "json_object"},
-                },
-            )
-            reply = result["choices"][0]["message"]["content"]
-            if json.loads(reply) != {"label": expected}:
-                raise Failure("STRUCTURED_DIALOGUE_PROBE_FAILED")
-            messages.extend(
-                [
-                    {"role": "assistant", "content": reply},
-                    {
-                        "role": "user",
-                        "content": "Using the previous label, append the digit 2 and return the same JSON shape.",
-                    },
-                ]
-            )
-        tool = {
-            "type": "function",
-            "function": {
-                "name": "record_test",
-                "description": "Record a test label",
-                "parameters": {
-                    "type": "object",
-                    "properties": {"label": {"type": "string"}},
-                    "required": ["label"],
-                },
-            },
-        }
-        result = g.complete(
-            "probe",
-            {
-                "model": model,
-                "messages": [
-                    {"role": "system", "content": "Return a tool call."},
-                    {"role": "user", "content": "Record the label opal."},
-                ],
-                "tools": [tool],
-            },
-        )
-        args = result["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]
-        if json.loads(args).get("label") != "opal":
-            raise Failure("TOOL_PROBE_FAILED")
+        check_model(g)
         print(
             json.dumps(
                 {"probe": "passed", "model": model, "info": info, "usage": g.usage()}
@@ -118,8 +71,6 @@ def main():
         ),
         None,
     )
-    if args.gateway and model and not model.endswith("-flash-lite"):
-        raise Failure("GATEWAY_REQUIRES_FLASH_LITE")
     if model not in models:
         raise Failure(
             "Choose --model from these accessible models: " + ", ".join(models)
@@ -132,7 +83,7 @@ def main():
             print(
                 f"Gemini listed {model}, but POST /v1beta/openai/chat/completions "
                 "returned 404. Check project model access or set MERIT_GEMINI_MODEL "
-                "to another available Flash-Lite model.",
+                "to another available text model.",
                 file=sys.stderr,
             )
         raise
@@ -149,6 +100,7 @@ def main():
         model,
         models[model],
         gateway=args.gateway,
+        models=models,
     )
     if args.demo:
         lifespan = site.router.lifespan_context

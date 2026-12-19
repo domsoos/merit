@@ -18,8 +18,13 @@ QUESTIONS = [
 def run(page, url, root):
     page.goto(url)
     page.locator("#level").select_option("C1")
-    page.click("#investigate button")
-    page.wait_for_url("**/?run=*")
+    page.click("#reviewCost")
+    page.wait_for_selector("#quote[open]")
+    if page.inner_text("#model").startswith("TEST FIXTURE"):
+        page.click("#confirmQuote")
+    else:
+        print("Review and confirm the estimated cost in your browser.", flush=True)
+    page.wait_for_url("**/?run=*", timeout=600000)
     page.wait_for_selector("#state")
     run_url = page.url
     initial = page.evaluate("current.receipt")
@@ -28,7 +33,7 @@ def run(page, url, root):
     page.reload()
     page.wait_for_function(
         """() => window.document.querySelector('#state').textContent &&
-        !['QUEUED','RETRIEVING','REVIEWING EVIDENCE','GENERATING','COMMUNITY'].includes(document.querySelector('#state').textContent)""",
+        !['QUEUED','CHECKING_MODEL','RETRIEVING','REVIEWING EVIDENCE','GENERATING','COMMUNITY'].includes(document.querySelector('#state').textContent)""",
         timeout=1300000,
     )
     for index, question in enumerate(QUESTIONS):

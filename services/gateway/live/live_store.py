@@ -148,18 +148,19 @@ class Exchange:
         with lock(self.folder):
             value=self.read('status');value.update(fields);write(self.folder/'status.json',value)
 
-    def enqueue(self,owner,request_id,text):
+    def enqueue(self,owner,request_id,text,*,mode=None):
         if self.read('manifest')['owner_id']!=owner:raise ValueError('Run not found')
         with lock(self.folder):
             queue=self.read('queue')
             for turn in queue['turns']:
                 if turn['request_id']==request_id:
-                    if turn['text']!=text:raise ValueError('Request ID reused with different text')
+                    if turn['text']!=text or (mode is not None and turn.get('mode','discuss')!=mode):raise ValueError('Request ID reused with different text or mode')
                     return turn
             if len(queue['turns'])>=100 or any(t['state'] in ('PENDING','INFERENCE_STARTED') for t in queue['turns']):
                 raise ValueError('Wait for the pending reply; all existing messages are retained')
             turn=dict(sequence=len(queue['turns'])+1,request_id=request_id,text=text,state='PENDING',
                       answer='',created=time.time(),attempts=0)
+            if mode is not None:turn['mode']=mode
             queue['turns'].append(turn);write(self.folder/'queue.json',queue)
             return turn
 

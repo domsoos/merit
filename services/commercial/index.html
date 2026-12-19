@@ -19,31 +19,64 @@
 <div class="row"><label for="question">Research question or brief</label><small id="count"></small></div>
 <textarea id="question" rows="5" minlength="3" aria-describedby="count briefHint" required></textarea>
 <p id="briefHint" hidden>For a long brief, enter focused OpenAlex terms below. Otherwise the search uses the first few keywords.</p>
+<label for="pilot">Pilot question <small>Optional</small></label>
+<p class="notePilot" id="pilotHint">Focus the review and all four proposals on one testable comparison. The full brief stays available as background. Leave blank to investigate the full brief.</p>
+<textarea id="pilot" rows="3" minlength="3" aria-describedby="pilotHint"></textarea>
 <label for="search">OpenAlex search terms</label><input id="search" maxlength="200" placeholder="Optional · derived from your question">
+<div class="modelPicker">
+<label for="modelChoice">Gemini model</label>
+<select id="modelChoice" aria-describedby="rateHint modelHint"></select>
+<p id="rateHint" aria-live="polite"></p>
+<small id="modelHint"></small>
+</div>
 <div class="row focus"><label for="focus">Evidence and community review focus</label>
 <select id="focus"><option value="materials">Materials</option><option value="algorithms">Algorithms and systems</option></select></div>
 <div class="row"><label for="level">Community protocol</label><select id="level"></select></div>
 <p id="summary"></p>
-<button type="submit">Run investigation</button>
+<button id="reviewCost" type="submit">Review cost</button>
 </form>
 <aside>
 <h2>What happens next</h2>
 <ol><li><b>Ground the question</b><p>Rank public abstracts with BM25. Check source quotations and record gaps. If evidence is insufficient, refine the question before generation.</p></li>
 <li><b>Generate four hypotheses</b><p>Direct, CoSci, Robin and Sakana work independently from one frozen evidence pack.</p></li>
 <li><b>Compare and synthesize</b><p>Review anonymous proposals under the selected protocol. Ask follow-ups in the same thread.</p></li></ol>
-<p class="note">Public data only. OpenAlex receives search terms. Google receives the question, evidence and dialogue. API charges may apply. Each run allows up to 100 requests and a 650k token budget including follow-ups.</p>
+<p class="note">Public data only. OpenAlex receives search terms. Google receives the question, evidence and dialogue. API charges may apply. Review the token and request limits before confirming. Follow-ups share these limits.</p>
 </aside></div></section>
+<dialog id="quote" aria-labelledby="quoteTitle">
+<p class="eyebrow">Cost estimate · USD</p>
+<h2 id="quoteTitle">Review your investigation</h2>
+<p id="quoteModel"></p>
+<div id="quoteRows"></div>
+<div class="row quoteTotal"><b>Estimated total</b><strong id="quoteTotal"></strong></div>
+<p id="quoteBasis"></p>
+<p class="notePilot"><span id="quoteNote">Includes evidence review, four generators and community synthesis.</span> Reasoning tokens, retries and caching can change actual charges. Follow-ups cost extra. This estimate is not a spending cap.</p>
+<div class="row"><button class="light" type="button" id="cancelQuote" autofocus>Back to edit</button><button type="button" id="confirmQuote">Confirm and run</button></div>
+</dialog>
 <section id="run" hidden>
-<div class="row"><span class="eyebrow" id="meta"></span><button class="light" id="download">Save receipt</button></div>
+<div class="row"><span class="eyebrow" id="meta"></span><div class="row"><a id="compare" hidden>Try another model</a><button class="light" id="download">Save receipt</button></div></div>
 <h1 id="title"></h1>
+<section id="lineage" hidden></section>
+<div id="scope" hidden><h2>Pilot question</h2><p id="pilotText"></p><p>Evidence review and proposals cover only this pilot. The full brief provides context.</p></div>
 <details id="brief" hidden><summary>Full research brief</summary><p id="briefText"></p></details>
-<div class="status" aria-live="polite"><strong id="state"></strong><span id="progress"></span></div>
+<div class="status" aria-live="polite"><strong id="state"></strong><span id="progress"></span><strong id="estimate" hidden></strong></div>
+<details id="cost" hidden><summary>Token usage and estimated cost</summary>
+<p id="tokenSplit"></p><div id="charges"></div>
+<p class="notePilot">Estimates use <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noreferrer">Google’s standard paid text rates</a> for recorded calls, including retries and replies. Free quota, caching, discounts, taxes and separate server startup checks are excluded.</p></details>
 <div class="grid"><div id="findings"></div><aside><div id="sources"></div><div id="methods"></div></aside></div>
 <section id="thread" hidden><h2>Scientific dialogue</h2><small id="threadId"></small>
 <div id="messages" aria-live="polite"></div>
-<form id="follow"><label for="message">Ask the coordinator</label>
+<form id="follow">
+<div class="row"><label for="mode">Dialogue mode</label>
+<select id="mode" aria-describedby="modeHint">
+<option value="discuss">Discuss</option><option value="develop">Develop</option>
+<option value="challenge">Challenge</option><option value="reconvene" id="reconvene" disabled>Reconvene</option>
+</select></div>
+<p class="notePilot" id="modeHint" aria-live="polite"></p>
+<div id="attach" hidden><label for="sourceTurn">Include a previous question and answer</label>
+<select id="sourceTurn"></select></div>
+<label for="message" id="messageLabel">Ask the coordinator</label>
 <textarea rows="3" required minlength="3" maxlength="2000" id="message" placeholder="Which hypotheses disagree most about the measurement? Cite the papers."></textarea>
-<button type="submit">Send follow-up</button></form></section>
+<button id="send" type="submit">Send follow-up</button></form></section>
 </section></main>
 <footer>MERIT &nbsp; · &nbsp; Research hypotheses require independent validation.</footer>
 </body></html>
